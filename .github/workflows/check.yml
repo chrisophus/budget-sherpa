@@ -1,0 +1,23 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # better-sqlite3 (from @actual-app/api) ships prebuilt binaries up to Node 25.
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+
+      # typecheck, then the tests — the same gate as local. No secrets: tests mock Actual and the LLMs.
+      - run: npm run check
