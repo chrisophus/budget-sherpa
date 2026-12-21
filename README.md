@@ -120,6 +120,7 @@ Below the table, `report` prints a summary over the last `--months` **full** cal
 - **Base budget** — monthly average of `#fixed` + `#subscription`
 - **Discretionary** — monthly average of `#discretionary`
 - **Untagged** — monthly average of untagged spending, so the gap stays visible
+- **Other tags** — monthly average of spending under any custom tag (e.g. `#hobby`), so the summary adds up to the table
 - **One-offs** — every `#oneoff` transaction listed on its own line with a total. A `#oneoff` transaction is in none of the averages, whatever its other tag. Only one-offs in those full months are listed.
 
 A month with nothing in a tag counts as 0. If your data starts later than the window, only months from the first month with spending are averaged, and the output says so.
@@ -129,7 +130,8 @@ Monthly averages over 3 full month(s), 2026-09 to 2026-11:
   Base budget       1006.67   low 1000.00 (2026-09)   high 1020.00 (2026-10)
   Discretionary       40.00   low 0.00 (2026-10)   high 90.00 (2026-11)
   Untagged             2.00   low 0.00 (2026-09)   high 6.00 (2026-10)
-  (#oneoff transactions are in none of these; base = #fixed + #subscription)
+  Other tags           0.00   low 0.00 (2026-09)   high 0.00 (2026-09)
+  (#oneoff transactions are in none of these; base = #fixed + #subscription; other tags = any custom tag)
 
 One-offs: 1400.00 total
   2026-10-02      900.00  Furniture Store

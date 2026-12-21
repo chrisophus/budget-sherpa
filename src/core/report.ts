@@ -160,6 +160,7 @@ export interface BudgetSummary {
   base: MonthStat | null;              // #fixed + #subscription
   discretionary: MonthStat | null;
   untagged: MonthStat | null;
+  other: MonthStat | null;             // custom tags
   oneOffs: OneOff[];                   // oldest first
   oneOffTotal: number;
 }
@@ -190,6 +191,7 @@ export function buildBudgetSummary(txs: ReportTransaction[], ctx: ReportContext)
   const base = new Map<string, number>();
   const disc = new Map<string, number>();
   const untagged = new Map<string, number>();
+  const other = new Map<string, number>();
   const oneOffs: OneOff[] = [];
   const withData = new Set<string>();
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
@@ -215,6 +217,7 @@ export function buildBudgetSummary(txs: ReportTransaction[], ctx: ReportContext)
     if (tag === 'fixed' || tag === 'subscription') add(base, month, spent);
     else if (tag === 'discretionary') add(disc, month, spent);
     else if (!tag) add(untagged, month, spent);
+    else add(other, month, spent);
   }
 
   const first = window.findIndex(m => withData.has(m));
@@ -225,6 +228,7 @@ export function buildBudgetSummary(txs: ReportTransaction[], ctx: ReportContext)
     base: stat(base, months),
     discretionary: stat(disc, months),
     untagged: stat(untagged, months),
+    other: stat(other, months),
     oneOffs,
     oneOffTotal: oneOffs.reduce((s, o) => s + o.amount, 0),
   };
@@ -247,7 +251,8 @@ export function formatBudgetSummary(summary: BudgetSummary, requestedMonths: num
   row('Base budget', summary.base);
   row('Discretionary', summary.discretionary);
   row('Untagged', summary.untagged);
-  out.push('  (#oneoff transactions are in none of these; base = #fixed + #subscription)');
+  row('Other tags', summary.other);
+  out.push('  (#oneoff transactions are in none of these; base = #fixed + #subscription; other tags = any custom tag)');
   out.push('', `One-offs: ${dollars(summary.oneOffTotal)} total`);
   for (const o of summary.oneOffs) out.push(`  ${o.date}  ${dollars(o.amount).padStart(10)}  ${o.payee}`);
   return out.join('\n');

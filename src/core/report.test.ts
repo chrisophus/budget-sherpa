@@ -171,6 +171,17 @@ describe('buildBudgetSummary', () => {
     });
   });
 
+  it('counts custom-tag spending in its own bucket', () => {
+    const s = buildBudgetSummary([
+      tx('2026-11-01', -100000, '#fixed'),
+      tx('2026-11-02', -20000, '#hobby'),
+    ], c);
+    expect(s.base?.average).toBe(100000);
+    expect(s.untagged?.average).toBe(0);
+    expect(s.other?.average).toBe(20000);
+    expect(formatBudgetSummary(s, 3)).toContain('Other tags');
+  });
+
   it('handles no data', () => {
     const s = buildBudgetSummary([], c);
     expect(s.base).toBeNull();
