@@ -41,4 +41,16 @@ describe('removeTag', () => {
     expect(removeTag('#oneoff #discretionary', 'oneoff')).toBe('#discretionary');
     expect(removeTag('#discretionary #oneoff note', 'oneoff')).toBe('#discretionary note');
   });
+  it('removes a tag after any non-word start character, as hasTag matches', () => {
+    expect(removeTag('chair,#oneoff', 'oneoff')).toBe('chair,');
+    expect(removeTag('(#oneoff)', 'oneoff')).toBe('()');
+  });
+  it('leaves hasTag false for every notes string used here', () => {
+    const notes = [
+      '', 'sofa #oneoff', '#oneoff', 'couch #oneoff', '#oneoff #discretionary',
+      '#discretionary #oneoff note', 'chair,#oneoff', '(#oneoff)', 'a #oneoff b #ONEOFF',
+      'line one\n#oneoff two', 'couch #discretionary', '#oneoffer', 'a#oneoff',
+    ];
+    for (const n of notes) expect(hasTag(removeTag(n, 'oneoff'), 'oneoff')).toBe(false);
+  });
 });

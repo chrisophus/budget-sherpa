@@ -22,7 +22,11 @@ export function addTag(notes: string | null | undefined, tag: string): string {
 export function removeTag(notes: string | null | undefined, tag: string): string {
   const current = notes ?? '';
   if (!hasTag(current, tag)) return current;
-  const withoutInline = current.replace(tagPattern(tag, 'gi', '[ \\t]+'), '');
-  const result = withoutInline.replace(new RegExp(tagPattern(tag, 'gim', '^').source + '[ \\t]*', 'gim'), '');
+  // Same start boundary as hasTag, so every match it finds is removed.
+  const boundary = '(?<![\\w#-])';
+  // A tag at the start of a line also takes the spaces after it.
+  const atLineStart = new RegExp(tagPattern(tag, 'gim', '^[ \\t]*').source + '[ \\t]*', 'gim');
+  const inline = tagPattern(tag, 'gi', `[ \\t]*${boundary}`);
+  const result = current.replace(atLineStart, '').replace(inline, '');
   return result.trim() === '' ? '' : result;
 }
