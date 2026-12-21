@@ -104,13 +104,23 @@ async function runReport(config: Config, months: number, subscriptions = false):
       if (sub.untagged.length > 0 && config.dryRun) {
         console.log(chalk.yellow('\n[dry-run] Not offering to tag: tagging writes the vetted rules file.'));
       } else if (sub.untagged.length > 0) {
-        const chosen = await checkbox({
-          message: 'Tag these payees #subscription? (space to select, enter to confirm)',
-          choices: sub.untagged.map(s => ({ name: s.payee, value: s.payee })),
-        });
+        let chosen: string[] = [];
+        try {
+          chosen = await checkbox({
+            message: 'Tag these payees #subscription? (space to select, enter to confirm)',
+            choices: sub.untagged.map(s => ({ name: s.payee, value: s.payee })),
+          });
+        } catch (err: any) {
+          if (err?.name !== 'ExitPromptError') throw err;
+        }
         if (chosen.length > 0) {
           tagAsSubscription(vetted, chosen);
           console.log(chalk.green(`✓ Recorded #subscription for ${chosen.length} payee(s) in ${config.vettedRulesPath}`));
+          console.log(chalk.yellow(
+            'Note: this only records the tag in the vetted rules file. It reaches Actual (as a notes rule) ' +
+            'when the payee next goes through rule creation; payees already covered by Actual rules may not get it, ' +
+            'and their transactions will not show #subscription in Actual until then.',
+          ));
         }
       }
       return;
@@ -137,7 +147,7 @@ async function main(): Promise<void> {
   if (args.report) {
     await runReport(
       config,
-      args.subscriptions && !args.monthsGiven ? Math.max(args.months, YEARLY_HISTORY_MONTHS + 2) : args.months,
+      args.subscriptions && !args.monthsGiven ? Math.max(args.months, YEARLY_HISTORY_MONTHS) : args.months,
       args.subscriptions,
     );
     return;

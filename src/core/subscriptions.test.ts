@@ -32,6 +32,13 @@ describe('detectRecurring', () => {
     expect(d).toMatchObject({ kind: 'recurring', interval: 'monthly', count: 5 });
   });
 
+  it('does not accept two missed months in one run', () => {
+    const d = detectRecurring([
+      c('2026-01-05'), c('2026-03-05'), c('2026-04-05'), c('2026-06-05'), c('2026-07-05'),
+    ]);
+    expect(d.kind).not.toBe('recurring');
+  });
+
   it('reports a price increase with both amounts', () => {
     const d = detectRecurring([c('2026-08-05', 1500), c('2026-09-05', 1500), c('2026-10-05', 1500), c('2026-11-05', 1800)]);
     expect(d).toMatchObject({ kind: 'recurring', latestAmount: 1800, priceChange: { from: 1500, to: 1800 } });
@@ -93,7 +100,7 @@ const ctx: SubscriptionContext = {
   transferPayeeIds: new Set(['p8']),
   incomeCategoryIds: new Set(),
   now: new Date(Date.UTC(2026, 11, 15)),
-  historyMonths: 27,
+  historyMonths: 36,
 };
 
 const monthly = (payee: string, amounts: number[], notes: string | null = null, startMonth = 7) =>

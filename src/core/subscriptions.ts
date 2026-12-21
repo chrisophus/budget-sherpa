@@ -18,8 +18,8 @@ const INTERVALS: Record<Interval, IntervalSpec> = {
 const ORDER: Interval[] = ['weekly', 'monthly', 'quarterly', 'yearly'];
 
 export const MIN_CHARGES = 3;
-/** Two years: the least history in which a yearly charge can show up three times. */
-export const YEARLY_HISTORY_MONTHS = 25;
+/** Three years: enough to hold three yearly charges wherever the latest one fell in the year. */
+export const YEARLY_HISTORY_MONTHS = 36;
 /** A new amount counts as a different price when it moves more than this. */
 const SAME_AMOUNT = 0.05;
 /** A price change larger than this ratio is not treated as the same subscription. */
@@ -97,8 +97,8 @@ export function detectRecurring(charges: Charge[]): Detection {
       if (interval === 'yearly' && run.length === 2 && multiples[0] === 1) tooLittle = interval;
       continue;
     }
-    // At most one missed charge per three gaps; otherwise it is not steady.
-    if (multiples.filter(m => m === 2).length * 2 > multiples.length) continue;
+    // At most one missed charge in the run; otherwise it is not steady.
+    if (multiples.filter(m => m === 2).length > 1) continue;
 
     // Price levels within the run; the latest step is the one reported.
     const levels: { start: number; amount: number }[] = [];
