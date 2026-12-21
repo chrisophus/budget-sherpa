@@ -38,6 +38,11 @@ describe('findOneOffCandidates', () => {
     expect(findOneOffCandidates(txs, ctx())).toEqual([]);
   });
 
+  it('does not call a payee single-use when it has earlier history', () => {
+    const txs = [...history('rent'), tx('now', '2026-06-01', 150, 'rent')];
+    expect(findOneOffCandidates(txs, ctx(), { periodMonths: 1 })).toEqual([]);
+  });
+
   it('flags an outlier against the median of earlier transactions', () => {
     const out = findOneOffCandidates([...history('shop'), tx('big', '2026-05-10', 200, 'shop')], ctx());
     expect(out).toHaveLength(1);

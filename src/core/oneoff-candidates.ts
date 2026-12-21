@@ -64,7 +64,8 @@ function periodStart(now: Date, months: number): string {
  * Pass transactions from before the period too, so the outlier rule has history.
  * Already-tagged #oneoff transactions, transfers, income, refunds and remembered
  * "not a one-off" answers are never candidates; payees tagged #fixed or
- * #subscription are candidates only by the outlier rule.
+ * #subscription are candidates only by the outlier rule. A payee is single-use only
+ * when it has no other transaction in the history passed in, before or in the period.
  */
 export function findOneOffCandidates(
   txs: OneOffCandidateTx[],
@@ -93,14 +94,13 @@ export function findOneOffCandidates(
   for (const list of byPayee.values()) {
     list.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     const regular = list.some(t => REGULAR_TAGS.some(tag => hasTag(t.notes, tag)));
-    const inPeriod = list.filter(t => t.date >= start);
 
     list.forEach((tx, i) => {
       if (tx.date < start) return;
       if (hasTag(tx.notes, ONEOFF_TAG) || ctx.notOneOffIds.has(tx.id)) return;
       const amount = -tx.amount;
 
-      if (!regular && inPeriod.length === 1 && amount > opt.singleUseMinCents) {
+      if (!regular && list.length === 1 && amount > opt.singleUseMinCents) {
         out.push({ tx, reason: 'single-use', amount });
         return;
       }

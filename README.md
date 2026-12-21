@@ -148,7 +148,7 @@ npm run dev -- --find-oneoffs [--months 6] [--threshold 100] [--multiplier 3] [-
 
 Scans transactions already in Actual (no LLM call, no QFX files) and offers likely one-offs one at a time, with the reason, the amount and the payee's usual amount. For each you choose **mark as `#oneoff`**, **not a one-off**, or **skip**. Two rules pick candidates:
 
-- **Single-use payee** — the payee has one transaction in the period and it is over `--threshold` dollars (default 100).
+- **Single-use payee** — the payee has no other transaction in the period or the year before it, and the amount is over `--threshold` dollars (default 100).
 - **Outlier** — the amount is more than `--multiplier` times (default 3) the payee's median over its earlier transactions, and there are at least `--min-history` of them (default 4).
 
 The period is the last `--months` months (default 6); earlier transactions are used only as history. Transactions already tagged `#oneoff`, transfers, income and refunds are never offered. Payees tagged `#fixed` or `#subscription` are offered only by the outlier rule. "Not a one-off" answers are stored by transaction id in the vetted-rules file (`notOneOff`) so they are not asked again; skipped ones come back next run. With `--dry-run` nothing is written to Actual or to that file.
