@@ -14,6 +14,7 @@ import { browseAndVet, vetCategoryGaps } from './ui/browse.js';
 import { parseCliArgs } from './cli/args.js';
 import { input, select, confirm } from '@inquirer/prompts';
 import { runOneOff } from './ui/oneoff.js';
+import { runOneOffReview } from './ui/oneoff-review.js';
 import { runReportCommand } from './cli/report.js';
 import { YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
 import type { Config } from './types.js';
@@ -72,6 +73,7 @@ export function findQfxFiles(dir: string): string[] {
 // --- One-off tagging (no QFX files, no LLM) ---
 
 async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<void> {
+  const review = args.findOneoffs;
   const need = (key: string) => {
     const val = process.env[key];
     if (!val) throw new Error(`Missing required env var: ${key}`);
@@ -88,7 +90,22 @@ async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<voi
   const actual = new ActualClient();
   await actual.init(url, password, budgetId);
   try {
-    await runOneOff(actual, { payee: args.payee, month: args.month, minAmount: args.minAmount }, args.dryRun);
+    if (review) {
+      const result = await runOneOffReview(
+        actual,
+        new VettedRuleStore(process.env.VETTED_RULES_PATH ?? './vetted-rules.json'),
+        {
+          periodMonths: args.months,
+          ...(args.threshold !== undefined && { singleUseMinCents: Math.round(args.threshold * 100) }),
+          ...(args.multiplier !== undefined && { outlierMultiplier: args.multiplier }),
+          ...(args.minHistory !== undefined && { outlierMinHistory: args.minHistory }),
+        },
+        args.dryRun,
+      );
+      console.log(`\nMarked ${result.marked}, not a one-off ${result.notOneOff}, skipped ${result.skipped}.`);
+    } else {
+      await runOneOff(actual, { payee: args.payee, month: args.month, minAmount: args.minAmount }, args.dryRun);
+    }
   } catch (err: any) {
     if (err?.name === 'ExitPromptError') console.log(chalk.yellow('\n\nCancelled.'));
     else throw err;
@@ -101,7 +118,7 @@ async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<voi
 
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv);
-  if (args.oneoff) return runOneOffMode(args);
+  if (args.oneoff || args.findOneoffs) return runOneOffMode(args);
 
   if (args.report) {
     const subscriptions = args.subscriptions;

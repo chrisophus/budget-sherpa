@@ -83,6 +83,7 @@ export interface VettedStore {
   version: 1;
   rules: Record<string, VettedRule>;
   tags: Record<string, string | null>; // cleanPayee → tag name (null = explicitly none)
+  notOneOff?: Record<string, string>;  // transaction id → ISO time it was answered "not a one-off"
 }
 
 // --- LLM ---

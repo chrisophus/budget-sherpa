@@ -6,6 +6,10 @@ export interface CliArgs {
   dryRun: boolean;
   import: boolean;
   oneoff: boolean;
+  findOneoffs: boolean;
+  threshold?: number;       // dollars
+  multiplier?: number;
+  minHistory?: number;
   payee?: string;
   month?: string;
   minAmount?: number;
@@ -25,6 +29,10 @@ export function parseCliArgs(argv: string[]): CliArgs {
       'dry-run':        { type: 'boolean', default: false },
       'import':         { type: 'boolean', default: false },
       'oneoff':         { type: 'boolean', default: false },
+      'find-oneoffs':   { type: 'boolean', default: false },
+      'threshold':      { type: 'string' },
+      'multiplier':     { type: 'string' },
+      'min-history':    { type: 'string' },
       'payee':          { type: 'string' },
       'month':          { type: 'string' },
       'min-amount':     { type: 'string' },
@@ -58,6 +66,19 @@ export function parseCliArgs(argv: string[]): CliArgs {
     }
   }
 
+  const positive = (name: string, whole = false): number | undefined => {
+    const raw = stringOpt(name);
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(n) || n <= 0 || (whole && !Number.isInteger(n))) {
+      throw new Error(`--${name} must be a positive ${whole ? 'whole ' : ''}number (got "${raw}")`);
+    }
+    return n;
+  };
+  const threshold = positive('threshold');
+  const multiplier = positive('multiplier');
+  const minHistory = positive('min-history', true);
+
   const months = Number(values.months);
   if (!Number.isInteger(months) || months < 1) {
     throw new Error(`--months must be a positive whole number (got "${values.months}")`);
@@ -69,6 +90,10 @@ export function parseCliArgs(argv: string[]): CliArgs {
     dryRun:        values['dry-run'] as boolean,
     import:        values['import'] as boolean,
     oneoff:        values['oneoff'] as boolean,
+    findOneoffs:   values['find-oneoffs'] as boolean,
+    threshold,
+    multiplier,
+    minHistory,
     payee,
     month,
     minAmount,
