@@ -107,6 +107,22 @@ Options:
 npm run dev -- --dir /path/to/qfx/files --dry-run
 ```
 
+## Marking one-off transactions (`#oneoff`)
+
+Payee tags apply to every transaction at a payee. To keep a single large charge (say, one furniture order from a store you also use monthly) out of your regular budget numbers, tag just that transaction with `#oneoff`. The tag is written into the transaction's notes with `updateTransaction`; no rule is created. A transaction can carry both a payee tag (e.g. `#discretionary`) and `#oneoff`. Adding it twice leaves one copy, and removing it leaves the rest of the notes untouched.
+
+```bash
+npm run dev -- --oneoff [--payee <text>] [--month YYYY-MM] [--min-amount <dollars>] [--dry-run]
+```
+
+| Flag | Description |
+|------|-------------|
+| `--oneoff` | List recent transactions (newest first, up to 50) and toggle `#oneoff` on the ones you pick. Already-tagged ones show `[#oneoff]`; picking them clears the tag. Needs no QFX files or LLM key. |
+| `--payee <text>` | Only payees containing this text (case-insensitive) |
+| `--month <YYYY-MM>` | Only transactions in that month |
+| `--min-amount <dollars>` | Only transactions of at least this size (debit or credit) |
+| `--dry-run` | Show the notes that would be written; change nothing |
+
 Budget Sherpa will:
 
 1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
@@ -130,6 +146,7 @@ src/
     engine.ts           — rule matching logic (contains, is, starts-with, …)
     normalize.ts        — match pattern extraction (strips trailing codes)
     vetted.ts           — approved rule + tag persistence
+    notes-tags.ts       — pure helpers to read/add/remove a #tag in notes
   llm/
     anthropic.ts        — Anthropic adapter (Haiku for proposals, Sonnet for AI review)
     openai.ts           — OpenAI adapter (gpt-4o-mini for proposals, gpt-4o for AI review)
@@ -137,11 +154,12 @@ src/
   actual/
     client.ts           — Actual Budget API wrapper
   cli/
-    args.ts             — CLI argument parsing (--dir, --skip-transfers, --dry-run)
+    args.ts             — CLI argument parsing (--dir, --skip-transfers, --dry-run, --oneoff)
   ui/
     constants.ts        — shared UI constants (TAG_CHOICES)
     browse.ts           — interactive payee table + AI review pass (batch LLM suggestions)
     session.ts          — end-of-session flow (rules, import, transfers)
+    oneoff.ts           — --oneoff flow: toggle #oneoff on single transactions
     transfers.ts        — post-import transfer detection and linking
   index.ts              — entry point
 ```

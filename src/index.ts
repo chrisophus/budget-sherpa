@@ -13,6 +13,7 @@ import { runEndOfSession } from './ui/session.js';
 import { browseAndVet, vetCategoryGaps } from './ui/browse.js';
 import { parseCliArgs } from './cli/args.js';
 import { input, select, confirm } from '@inquirer/prompts';
+import { runOneOff } from './ui/oneoff.js';
 import type { Config } from './types.js';
 
 // --- Config ---
@@ -66,10 +67,39 @@ export function findQfxFiles(dir: string): string[] {
     .map(f => resolve(dir, f));
 }
 
+// --- One-off tagging (no QFX files, no LLM) ---
+
+async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<void> {
+  const need = (key: string) => {
+    const val = process.env[key];
+    if (!val) throw new Error(`Missing required env var: ${key}`);
+    return val;
+  };
+  const url = need('ACTUAL_SERVER_URL');
+  const password = need('ACTUAL_PASSWORD');
+  const budgetId = need('ACTUAL_BUDGET_ID');
+  if (process.env.ACTUAL_CA_CERT) process.env.NODE_EXTRA_CA_CERTS = process.env.ACTUAL_CA_CERT;
+
+  console.log(chalk.bold('\n🏔  Budget Sherpa — mark one-off transactions\n'));
+  if (args.dryRun) console.log(chalk.bold.yellow('[DRY RUN — no changes will be made to Actual Budget]\n'));
+
+  const actual = new ActualClient();
+  await actual.init(url, password, budgetId);
+  try {
+    await runOneOff(actual, { payee: args.payee, month: args.month, minAmount: args.minAmount }, args.dryRun);
+  } catch (err: any) {
+    if (err?.name === 'ExitPromptError') console.log(chalk.yellow('\n\nCancelled.'));
+    else throw err;
+  } finally {
+    await actual.shutdown();
+  }
+}
+
 // --- Main ---
 
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv);
+  if (args.oneoff) return runOneOffMode(args);
   const config = loadConfig();
   config.dryRun = args.dryRun;
 
