@@ -12,9 +12,9 @@ import { classifyByRuleCoverage } from './rules/engine.js';
 import { runEndOfSession } from './ui/session.js';
 import { browseAndVet, vetCategoryGaps } from './ui/browse.js';
 import { parseCliArgs } from './cli/args.js';
-import { input, select, confirm, checkbox } from '@inquirer/prompts';
-import { buildTagReport, formatTagReport } from './core/report.js';
-import { buildSubscriptionReport, formatSubscriptionReport, tagAsSubscription, YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
+import { input, select, confirm } from '@inquirer/prompts';
+import { runReportCommand } from './cli/report.js';
+import { YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
 import type { Config } from './types.js';
 
 // --- Config ---
@@ -68,89 +68,28 @@ export function findQfxFiles(dir: string): string[] {
     .map(f => resolve(dir, f));
 }
 
-// --- Report (read-only) ---
-
-async function runReport(config: Config, months: number, subscriptions = false): Promise<void> {
-  const actual = new ActualClient();
-  await actual.init(config.actualServerUrl, config.actualPassword, config.actualBudgetId);
-  try {
-    const [accounts, payees, groups] = await Promise.all([
-      actual.getAccounts(), actual.getPayees(), actual.getCategoryGroups(),
-    ]);
-    const offBudgetIds = new Set(accounts.filter(a => a.offbudget).map(a => a.id));
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1))
-      .toISOString().slice(0, 10);
-    const txs = (await Promise.all(
-      accounts.filter(a => !a.offbudget).map(a => actual.getTransactions(a.id, start)),
-    )).flat();
-    const reportCtx = {
-      payeeById: new Map(payees.map(p => [p.id, p.name])),
-      transferPayeeIds: new Set(
-        payees.filter(p => p.transfer_acct && !offBudgetIds.has(p.transfer_acct)).map(p => p.id),
-      ),
-      incomeCategoryIds: new Set(groups.filter(g => g.is_income).flatMap(g => g.categories.map(c => c.id))),
-      months,
-      now,
-    };
-    if (subscriptions) {
-      const vetted = new VettedRuleStore(config.vettedRulesPath);
-      const vettedTags = Object.fromEntries(
-        [...reportCtx.payeeById.values()].map(n => [n, vetted.getTag(n)]),
-      );
-      const sub = buildSubscriptionReport(txs, { ...reportCtx, vettedTags, historyMonths: months });
-      console.log(chalk.bold(`\nSubscriptions (last ${months} month(s))\n`));
-      console.log(formatSubscriptionReport(sub));
-      if (sub.untagged.length > 0 && config.dryRun) {
-        console.log(chalk.yellow('\n[dry-run] Not offering to tag: tagging writes the vetted rules file.'));
-      } else if (sub.untagged.length > 0) {
-        let chosen: string[] = [];
-        try {
-          chosen = await checkbox({
-            message: 'Tag these payees #subscription? (space to select, enter to confirm)',
-            choices: sub.untagged.map(s => ({ name: s.payee, value: s.payee })),
-          });
-        } catch (err: any) {
-          if (err?.name !== 'ExitPromptError') throw err;
-        }
-        if (chosen.length > 0) {
-          tagAsSubscription(vetted, chosen);
-          console.log(chalk.green(`✓ Recorded #subscription for ${chosen.length} payee(s) in ${config.vettedRulesPath}`));
-          console.log(chalk.yellow(
-            'Note: this only records the tag in the vetted rules file. It reaches Actual (as a notes rule) ' +
-            'when the payee next goes through rule creation; payees already covered by Actual rules may not get it, ' +
-            'and their transactions will not show #subscription in Actual until then.',
-          ));
-        }
-      }
-      return;
-    }
-    const report = buildTagReport(txs, reportCtx);
-    console.log(chalk.bold(`\nSpending per month by tag (last ${months} month(s))\n`));
-    console.log(formatTagReport(report));
-  } finally {
-    await actual.shutdown();
-  }
-}
-
 // --- Main ---
 
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv);
+
+  if (args.report) {
+    const subscriptions = args.subscriptions;
+    await runReportCommand(
+      subscriptions && !args.monthsGiven ? Math.max(args.months, YEARLY_HISTORY_MONTHS) : args.months,
+      process.env,
+      subscriptions
+        ? { vettedRulesPath: process.env.VETTED_RULES_PATH ?? './vetted-rules.json', dryRun: args.dryRun }
+        : undefined,
+    );
+    return;
+  }
+
   const config = loadConfig();
   config.dryRun = args.dryRun;
 
   if (config.actualCaCert) {
     process.env.NODE_EXTRA_CA_CERTS = config.actualCaCert;
-  }
-
-  if (args.report) {
-    await runReport(
-      config,
-      args.subscriptions && !args.monthsGiven ? Math.max(args.months, YEARLY_HISTORY_MONTHS) : args.months,
-      args.subscriptions,
-    );
-    return;
   }
 
   const qfxDir = resolve(args.dir);
