@@ -3,7 +3,10 @@ import chalk from 'chalk';
 import type { Rule, RawTransaction, VettedRule, LLMAdapter, Suggestion, CategoryGroup } from '../types.js';
 import type { VettedRuleStore } from '../rules/vetted.js';
 import { flatCategoryNames } from '../rules/engine.js';
-import { TAG_CHOICES } from './constants.js';
+import { promptTag } from './tag-prompt.js';
+import type { AutoDecision, DecisionAssist } from '../decision/assist.js';
+import { TAG_QUESTIONS, chooseTag } from '../decision/logic.js';
+import { median } from '../core/oneoff-candidates.js';
 import {
   type RawMeta,
   type PayeeRow,
@@ -187,6 +190,42 @@ export function saveDecisions(
   return payeeMap;
 }
 
+/** Text the decision model sees for a payee: the clean name, the bank strings and the amounts. */
+export function describePayeeForDecision(row: PayeeRow, byRawPayee: Map<string, RawTransaction[]>): string {
+  const txs = row.rawPayees.flatMap(r => byRawPayee.get(r) ?? []);
+  const usual = txs.length > 0 ? Math.abs(median(txs.map(t => t.amount))).toFixed(2) : '0.00';
+  return [
+    `Payee: ${row.cleanPayee}`,
+    `Bank descriptions: ${row.rawPayees.slice(0, 3).join(' | ')}`,
+    `Transactions: ${txs.length}, usual amount $${usual}`,
+  ].join('\n');
+}
+
+// Asks the decision model about each row's tag. Confident answers (when a cutoff is set) are
+// applied and logged; otherwise the best guess is only offered first in the prompt.
+// Returns each auto-tagged row's log entry, so the entry's subject can follow a later rename.
+async function guessTags(
+  rows: PayeeRow[],
+  byRawPayee: Map<string, RawTransaction[]>,
+  assist: DecisionAssist,
+  entries: Map<PayeeRow, AutoDecision>,
+): Promise<void> {
+  if (rows.length === 0) return;
+  process.stdout.write(chalk.dim(`Asking the decision model about ${rows.length} tag(s)…\n`));
+  await withConcurrency(rows, LLM_CONCURRENCY, async row => {
+    const probs = await assist.decide(describePayeeForDecision(row, byRawPayee), TAG_QUESTIONS);
+    if (!probs) return;
+    const { ranked, auto } = chooseTag(probs, assist.cutoff);
+    if (ranked.length > 0) row.tagGuess = ranked[0].tag;
+    if (auto) {
+      row.tag = auto.tag;
+      row.tagDecided = true;
+      row.tagAuto = true;
+      entries.set(row, assist.log.add({ kind: 'tag', subject: row.cleanPayee, value: auto.tag, probability: auto.probability }));
+    }
+  });
+}
+
 export async function browseAndVet(
   uniqueRawPayees: string[],
   byRawPayee: Map<string, RawTransaction[]>,
@@ -196,6 +235,7 @@ export async function browseAndVet(
   knownPayeeNames: string[],
   categoryGroups: CategoryGroup[],
   payeeById: Map<string, string>,
+  assist?: DecisionAssist,
 ): Promise<{ payeeMap: Map<string, string>; quit: boolean }> {
   const categoryNames = flatCategoryNames(categoryGroups);
 
@@ -257,6 +297,11 @@ export async function browseAndVet(
   }
 
   const rows = [...rowsByMatch.values()].sort((a, b) => a.cleanPayee.localeCompare(b.cleanPayee));
+
+  // ── Phase 2.4: tag guesses from the decision model (optional) ───────────────
+
+  const autoEntries = new Map<PayeeRow, AutoDecision>();
+  if (assist) await guessTags(rows.filter(r => !r.wasVetted && !r.tagDecided), byRawPayee, assist, autoEntries);
 
   // ── Phase 2.5: AI grouping review (opt-in) ───────────────────────────────────
 
@@ -376,17 +421,23 @@ export async function browseAndVet(
     }
 
     // Stage 3: tag
-    let tag = await select({ message: `Tag "${row.cleanPayee}":`, choices: TAG_CHOICES }) as string;
-    if (tag === '__new__') {
-      tag = (await input({ message: 'Tag name (without #):' })).trim().toLowerCase().replace(/\s+/g, '-');
-    }
-    row.tag = tag === '' ? null : tag;
+    row.tag = await promptTag(`Tag "${row.cleanPayee}":`, row.tag ?? row.tagGuess);
     row.tagDecided = true;
+    if (row.tagAuto) {
+      row.tagAuto = false;
+      const entry = autoEntries.get(row);
+      if (entry) assist?.log.discard(entry); // the person has now decided it
+    }
 
     console.log(chalk.green(`✓ "${row.cleanPayee}" — ${row.category ?? 'no category'}${row.tag ? ` #${row.tag}` : ''}`));
   }
 
   // ── Phase 4: save decisions to vetted store ──────────────────────────────────
+
+  // The tag is saved under the final clean name (after AI merges or "Edit name"), so the log must match.
+  for (const [row, entry] of autoEntries) {
+    if (row.tagAuto) entry.subject = row.cleanPayee;
+  }
 
   const payeeMap = saveDecisions(rows, vetted, knownPayeeNames);
 

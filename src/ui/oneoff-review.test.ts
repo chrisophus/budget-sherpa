@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@inquirer/prompts', () => ({ select: vi.fn() }));
 
 import { select } from '@inquirer/prompts';
+import { DecisionAssist } from '../decision/assist.js';
+import type { Probabilities } from '../decision/decider.js';
 import { runOneOffReview, type OneOffReviewClient, type NotOneOffStore } from './oneoff-review.js';
 
 function fakeClient() {
@@ -65,5 +67,55 @@ describe('runOneOffReview', () => {
     expect(r).toEqual({ marked: 1, notOneOff: 1, skipped: 1 });
     expect(actual.updateTransaction).not.toHaveBeenCalled();
     expect(store.markNotOneOff).not.toHaveBeenCalled();
+  });
+});
+
+describe('runOneOffReview with a decision model', () => {
+  // candidates by date, newest first: t3 (p3), t2 (p2), t1 (p1)
+  const scoreByAmount = (scores: Record<string, number>, cutoff?: number) => new DecisionAssist({
+    decide: async (text: string): Promise<Probabilities> => {
+      const payee = /Payee: (.*)/.exec(text)![1];
+      return payee in scores ? { unlikely_to_recur: scores[payee] } : {};
+    },
+  }, cutoff);
+
+  it('orders by likelihood and drops nothing without a cutoff', async () => {
+    vi.mocked(select).mockResolvedValue('skip' as never);
+    const assist = scoreByAmount({ 'Furniture Store': 0.9, 'Boat Shop': 0.5 });
+    const r = await runOneOffReview(fakeClient(), fakeStore(), {}, false, now, assist);
+    const order = vi.mocked(select).mock.calls.map(c => c[0].message as string);
+    expect(order[0]).toContain('Furniture Store');
+    expect(order).toHaveLength(3);
+    expect(r.leftOut).toBe(0);
+  });
+
+  it('leaves out candidates the model is sure are routine, lists them, and can review them', async () => {
+    const withCutoff = scoreByAmount({ 'Furniture Store': 0.95, 'Boat Shop': 0.04 }, 0.9);
+    // 2 asked (Furniture, unscored t3), then keep the routine one out
+    vi.mocked(select).mockResolvedValue('skip' as never);
+    vi.mocked(select).mockResolvedValueOnce('skip' as never).mockResolvedValueOnce('skip' as never).mockResolvedValueOnce('keep' as never);
+    const r = await runOneOffReview(fakeClient(), fakeStore(), {}, false, now, withCutoff);
+    expect(r).toEqual({ marked: 0, notOneOff: 0, skipped: 2, leftOut: 1 });
+    expect(withCutoff.log.list('oneoff')).toHaveLength(1);
+    expect(withCutoff.log.list('oneoff')[0]).toMatchObject({ subject: 't2', value: 'routine' });
+  });
+
+  it('asks about the left-out ones when the person chooses to review them', async () => {
+    const withCutoff = new DecisionAssist(
+      { decide: async (t: string): Promise<Probabilities> => (t.includes('Boat Shop') ? { unlikely_to_recur: 0.02 } : {}) }, 0.9);
+    const actual = fakeClient();
+    vi.mocked(select)
+      .mockResolvedValueOnce('skip' as never).mockResolvedValueOnce('skip' as never)
+      .mockResolvedValueOnce('review' as never).mockResolvedValueOnce('oneoff' as never);
+    const r = await runOneOffReview(actual, fakeStore(), {}, false, now, withCutoff);
+    expect(r.marked).toBe(1);
+    expect(actual.updateTransaction).toHaveBeenCalledWith('t2', { notes: '#oneoff' });
+  });
+
+  it('prompts in the usual order when the model is unreachable', async () => {
+    const assist = new DecisionAssist({ decide: async () => { throw new Error('down'); } }, 0.9, () => {});
+    vi.mocked(select).mockResolvedValue('skip' as never);
+    const r = await runOneOffReview(fakeClient(), fakeStore(), {}, false, now, assist);
+    expect(r).toMatchObject({ skipped: 3, leftOut: 0 });
   });
 });

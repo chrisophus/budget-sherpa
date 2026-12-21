@@ -16,6 +16,8 @@ import { input, select, confirm } from '@inquirer/prompts';
 import { runOneOff } from './ui/oneoff.js';
 import { runOneOffReview } from './ui/oneoff-review.js';
 import { runReportCommand } from './cli/report.js';
+import { decisionAssistFromEnv } from './decision/assist.js';
+import { reviewAutoTags } from './ui/auto-review.js';
 import { YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
 import type { Config } from './types.js';
 
@@ -101,8 +103,10 @@ async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<voi
           ...(args.minHistory !== undefined && { outlierMinHistory: args.minHistory }),
         },
         args.dryRun,
+        new Date(),
+        decisionAssistFromEnv(),
       );
-      console.log(`\nMarked ${result.marked}, not a one-off ${result.notOneOff}, skipped ${result.skipped}.`);
+      console.log(`\nMarked ${result.marked}, not a one-off ${result.notOneOff}, skipped ${result.skipped}${result.leftOut ? `, left out as routine ${result.leftOut}` : ''}.`);
     } else {
       await runOneOff(actual, { payee: args.payee, month: args.month, minAmount: args.minAmount }, args.dryRun);
     }
@@ -134,6 +138,9 @@ async function main(): Promise<void> {
 
   const config = loadConfig();
   config.dryRun = args.dryRun;
+
+  // Optional decision model (System One); without it everything is prompted as before.
+  const assist = decisionAssistFromEnv();
 
   if (config.actualCaCert) {
     process.env.NODE_EXTRA_CA_CERTS = config.actualCaCert;
@@ -191,6 +198,12 @@ async function main(): Promise<void> {
     console.log(chalk.dim(`LLM: ${config.llmProvider}  (fast: ${fast}, review: ${review})\n`));
   }
   const vetted = new VettedRuleStore(config.vettedRulesPath);
+
+  if (assist) {
+    console.log(chalk.dim(assist.cutoff === undefined
+      ? 'Decision model: on (tags are suggested, none applied without a prompt)\n'
+      : `Decision model: on (tags applied without a prompt at ${assist.cutoff} confidence)\n`));
+  }
 
   // Build lookup maps
   const knownPayeeNames = payees.map(p => p.name);
@@ -278,11 +291,12 @@ async function main(): Promise<void> {
 
       const result = await browseAndVet(
         coverage.uncovered, uncoveredByRawPayee, rules, vetted, llm,
-        knownPayeeNames, categoryGroups, payeeById,
+        knownPayeeNames, categoryGroups, payeeById, assist,
       );
       payeeMap = result.payeeMap;
 
       if (result.quit) {
+        if (assist) await reviewAutoTags(assist.log, vetted);
         console.log(chalk.yellow('\nDecisions saved. Run again to create rules and finish.'));
         await actual.shutdown();
         return;
@@ -317,7 +331,7 @@ async function main(): Promise<void> {
     const tagLookup = (cleanPayee: string) => vetted.getTag(cleanPayee);
     await runEndOfSession(
       vetted, transactions, payeeMap, tagLookup, accountMapping, actual,
-      args.skipTransfers, config.dryRun, args.import, llm,
+      args.skipTransfers, config.dryRun, args.import, llm, assist,
     );
 
   } catch (err: any) {

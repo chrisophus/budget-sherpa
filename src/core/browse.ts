@@ -18,6 +18,8 @@ export interface PayeeRow {
   category: string | null;  // current category decision
   tag: string | null;       // current tag (null = none)
   tagDecided: boolean;      // user has explicitly decided tag
+  tagGuess?: string;        // decision model's best tag, offered first in the prompt
+  tagAuto?: boolean;        // tag was applied by the decision model without a prompt
   preRuleKey: string;       // key for the pre-rule
   wasVetted: boolean;       // already in vetted store from a previous session
   touched: boolean;         // user explicitly edited this row this session

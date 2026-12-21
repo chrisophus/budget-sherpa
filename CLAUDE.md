@@ -221,6 +221,10 @@ interface LLMAdapter {
 
 Each adapter uses a **fast model** for per-payee proposals and a **review model** for batch review passes.
 
+### Decision Model (`src/decision/`)
+
+Optional, separate from `LLMAdapter`: a `Decider` (`decide(text, questions) → probabilities`) with a System One adapter, configured by `SYSTEM_ONE_URL`/`SYSTEM_ONE_KEY`/`SYSTEM_ONE_MODEL`. It judges tags and one-off candidates only; payee names stay with the text LLM. `DECISION_CUTOFF` (unset by default) is the confidence needed to decide without a prompt. Failures fall back to prompting, with one warning. Silent decisions are logged in `AutoDecisionLog` and listed for reversal at the end of the session (tags) or the end of `--find-oneoffs` (routine one-offs). The pure cutoff logic is in `logic.ts`.
+
 ### Concurrency Control
 
 LLM proposals run concurrently but are capped at 5 simultaneous requests via `withConcurrency()` in `src/ui/browse.ts` to avoid rate limiting.
