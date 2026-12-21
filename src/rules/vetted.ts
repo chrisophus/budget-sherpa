@@ -13,6 +13,17 @@ export class VettedRuleStore {
       : { version: 1, rules: {}, tags: {} };
     // Migrate old stores without tags field
     if (!this.store.tags) this.store.tags = {};
+    if (!this.store.notOneOff) this.store.notOneOff = {};
+  }
+
+  // Transactions answered "not a one-off" — keyed by transaction id, never offered again.
+  getNotOneOffIds(): Set<string> {
+    return new Set(Object.keys(this.store.notOneOff ?? {}));
+  }
+
+  markNotOneOff(txId: string): void {
+    (this.store.notOneOff ??= {})[txId] = new Date().toISOString();
+    this.save();
   }
 
   isVetted(key: string): boolean {

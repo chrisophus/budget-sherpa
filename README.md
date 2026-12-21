@@ -140,6 +140,19 @@ npm run dev -- --oneoff [--payee <text>] [--month YYYY-MM] [--min-amount <dollar
 | `--min-amount <dollars>` | Only transactions of at least this size (debit or credit) |
 | `--dry-run` | Show the notes that would be written; change nothing |
 
+### Finding likely one-offs (`--find-oneoffs`)
+
+```bash
+npm run dev -- --find-oneoffs [--months 6] [--threshold 100] [--multiplier 3] [--min-history 4] [--dry-run]
+```
+
+Scans transactions already in Actual (no LLM call, no QFX files) and offers likely one-offs one at a time, with the reason, the amount and the payee's usual amount. For each you choose **mark as `#oneoff`**, **not a one-off**, or **skip**. Two rules pick candidates:
+
+- **Single-use payee** — the payee has one transaction in the period and it is over `--threshold` dollars (default 100).
+- **Outlier** — the amount is more than `--multiplier` times (default 3) the payee's median over its earlier transactions, and there are at least `--min-history` of them (default 4).
+
+The period is the last `--months` months (default 6); earlier transactions are used only as history. Transactions already tagged `#oneoff`, transfers, income and refunds are never offered. Payees tagged `#fixed` or `#subscription` are offered only by the outlier rule. "Not a one-off" answers are stored by transaction id in the vetted-rules file (`notOneOff`) so they are not asked again; skipped ones come back next run. With `--dry-run` nothing is written to Actual or to that file.
+
 ## Account mapping
 
 Budget Sherpa detects whether each QFX file is a credit card or checking account (`<CCACCTFROM>` vs `<BANKACCTFROM>`) and prompts you to map each to an existing Actual Budget account or create a new one.
@@ -165,11 +178,13 @@ src/
     args.ts             — CLI argument parsing (report, --dir, --skip-transfers, --dry-run, --months, --oneoff)
   core/
     report.ts           — pure monthly-spend-per-tag aggregation for `report`
+    oneoff-candidates.ts — pure selection of likely one-off transactions
   ui/
     constants.ts        — shared UI constants (TAG_CHOICES)
     browse.ts           — interactive payee table + AI review pass (batch LLM suggestions)
     session.ts          — end-of-session flow (rules, import, transfers)
     oneoff.ts           — --oneoff flow: toggle #oneoff on single transactions
+    oneoff-review.ts    — --find-oneoffs flow: confirm likely one-offs
     transfers.ts        — post-import transfer detection and linking
   index.ts              — entry point
 ```

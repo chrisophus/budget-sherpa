@@ -116,3 +116,16 @@ describe('VettedRuleStore', () => {
     expect(store.getSessionRules()).toHaveLength(0);
   });
 });
+
+describe('not-a-one-off answers', () => {
+  it('persist by transaction id and load again', async () => {
+    const { mkdtempSync } = await import('fs');
+    const { tmpdir } = await import('os');
+    const { join } = await import('path');
+    const path = join(mkdtempSync(join(tmpdir(), 'vetted-')), 'v.json');
+    const a = new VettedRuleStore(path);
+    expect(a.getNotOneOffIds().size).toBe(0);
+    a.markNotOneOff('tx1');
+    expect([...new VettedRuleStore(path).getNotOneOffIds()]).toEqual(['tx1']);
+  });
+});
