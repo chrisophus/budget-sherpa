@@ -59,3 +59,18 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(argv('report', '--months', '0'))).toThrow(/--months/);
   });
 });
+
+describe('parseCliArgs subscriptions', () => {
+  it('parses report --subscriptions', () => {
+    const a = parseCliArgs(argv('report', '--subscriptions'));
+    expect(a.report).toBe(true);
+    expect(a.subscriptions).toBe(true);
+    expect(a.monthsGiven).toBe(false);
+  });
+
+  it('knows when --months was given', () => {
+    expect(parseCliArgs(argv('report', '--months', '12')).monthsGiven).toBe(true);
+    expect(parseCliArgs(argv('report', '--months=12')).monthsGiven).toBe(true);
+    expect(parseCliArgs(argv('report')).subscriptions).toBe(false);
+  });
+});

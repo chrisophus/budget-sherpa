@@ -115,6 +115,14 @@ npm run dev -- report --months 6
 
 Reads transactions from every on-budget account and prints one row per month (the last `--months`, default 6, ending with the current month) with the amount spent per tag (`#fixed`, `#discretionary`, `#subscription`, any custom tag) plus an `untagged` column, then lists the untagged payees with the largest totals so you can vet them. The tag is the first of `#fixed`, `#discretionary`, `#subscription` found in a transaction's notes, otherwise the first `#word` starting with a letter (so `#4521` is not a tag). Transfers between on-budget accounts (transfer payees) and income (income-category transactions) are excluded; refunds (positive amounts in a non-income category) reduce spending. A transfer to an off-budget account (e.g. a mortgage payment) counts as spending in its category and tag. Positive transactions with no category (likely deposits) are left out and shown as a separate "uncategorized deposits" total. The command is read-only — it never writes to Actual, with or without `--dry-run`. It needs the Actual connection variables and, for now, an LLM key in `.env` like the main command.
 
+### Report: subscriptions
+
+```bash
+npm run dev -- report --subscriptions
+```
+
+Finds subscriptions from the transactions alone (no LLM call): a payee whose charges come at a steady weekly, monthly, quarterly or yearly interval (a few days early or late; one missed charge is tolerated) with similar amounts, over at least three charges. Prints each subscription's payee, interval, latest amount, cost per month and per year, and last charge date, then three lists: recurring payees without `#subscription` (you can select some to tag; this records the tag in the vetted rules store like the normal tag step, and the report itself writes nothing to Actual), payees tagged `#subscription` with no charge for more than 1.5 intervals, and price changes (latest amount vs. the earlier steady amount, at one of the last two charges). Payees tagged `#fixed` (rent, insurance) are never listed or offered. Yearly subscriptions need about 25 months of history to show three charges; without `--months` this view reads 27 months, and if you pass a shorter `--months` the report says yearly ones could not be detected. Two charges a year apart are listed as "too little history" rather than guessed.
+
 Budget Sherpa will:
 
 1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
@@ -148,6 +156,7 @@ src/
     args.ts             — CLI argument parsing (report, --dir, --skip-transfers, --dry-run, --months)
   core/
     report.ts           — pure monthly-spend-per-tag aggregation for `report`
+    subscriptions.ts    — pure recurring-charge detector and lists for `report --subscriptions`
   ui/
     constants.ts        — shared UI constants (TAG_CHOICES)
     browse.ts           — interactive payee table + AI review pass (batch LLM suggestions)

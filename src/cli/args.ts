@@ -7,6 +7,9 @@ export interface CliArgs {
   import: boolean;
   report: boolean;
   months: number;
+  /** True when --months was passed explicitly. */
+  monthsGiven: boolean;
+  subscriptions: boolean;
 }
 
 export function parseCliArgs(argv: string[]): CliArgs {
@@ -18,6 +21,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
       'dry-run':        { type: 'boolean', default: false },
       'import':         { type: 'boolean', default: false },
       months:           { type: 'string',  default: '6' },
+      subscriptions:    { type: 'boolean', default: false },
     },
     allowPositionals: true,
     strict: false,
@@ -35,5 +39,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     import:        values['import'] as boolean,
     report:        positionals[0] === 'report',
     months,
+    monthsGiven:   argv.slice(2).some(a => a === '--months' || a.startsWith('--months=')),
+    subscriptions: values.subscriptions as boolean,
   };
 }

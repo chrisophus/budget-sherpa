@@ -12,8 +12,9 @@ import { classifyByRuleCoverage } from './rules/engine.js';
 import { runEndOfSession } from './ui/session.js';
 import { browseAndVet, vetCategoryGaps } from './ui/browse.js';
 import { parseCliArgs } from './cli/args.js';
-import { input, select, confirm } from '@inquirer/prompts';
+import { input, select, confirm, checkbox } from '@inquirer/prompts';
 import { buildTagReport, formatTagReport } from './core/report.js';
+import { buildSubscriptionReport, formatSubscriptionReport, tagAsSubscription, YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
 import type { Config } from './types.js';
 
 // --- Config ---
@@ -69,7 +70,7 @@ export function findQfxFiles(dir: string): string[] {
 
 // --- Report (read-only) ---
 
-async function runReport(config: Config, months: number): Promise<void> {
+async function runReport(config: Config, months: number, subscriptions = false): Promise<void> {
   const actual = new ActualClient();
   await actual.init(config.actualServerUrl, config.actualPassword, config.actualBudgetId);
   try {
@@ -83,7 +84,7 @@ async function runReport(config: Config, months: number): Promise<void> {
     const txs = (await Promise.all(
       accounts.filter(a => !a.offbudget).map(a => actual.getTransactions(a.id, start)),
     )).flat();
-    const report = buildTagReport(txs, {
+    const reportCtx = {
       payeeById: new Map(payees.map(p => [p.id, p.name])),
       transferPayeeIds: new Set(
         payees.filter(p => p.transfer_acct && !offBudgetIds.has(p.transfer_acct)).map(p => p.id),
@@ -91,7 +92,28 @@ async function runReport(config: Config, months: number): Promise<void> {
       incomeCategoryIds: new Set(groups.filter(g => g.is_income).flatMap(g => g.categories.map(c => c.id))),
       months,
       now,
-    });
+    };
+    if (subscriptions) {
+      const vetted = new VettedRuleStore(config.vettedRulesPath);
+      const vettedTags = Object.fromEntries(
+        [...reportCtx.payeeById.values()].map(n => [n, vetted.getTag(n)]),
+      );
+      const sub = buildSubscriptionReport(txs, { ...reportCtx, vettedTags, historyMonths: months });
+      console.log(chalk.bold(`\nSubscriptions (last ${months} month(s))\n`));
+      console.log(formatSubscriptionReport(sub));
+      if (sub.untagged.length > 0) {
+        const chosen = await checkbox({
+          message: 'Tag these payees #subscription? (space to select, enter to confirm)',
+          choices: sub.untagged.map(s => ({ name: s.payee, value: s.payee })),
+        });
+        if (chosen.length > 0) {
+          tagAsSubscription(vetted, chosen);
+          console.log(chalk.green(`✓ Recorded #subscription for ${chosen.length} payee(s) in ${config.vettedRulesPath}`));
+        }
+      }
+      return;
+    }
+    const report = buildTagReport(txs, reportCtx);
     console.log(chalk.bold(`\nSpending per month by tag (last ${months} month(s))\n`));
     console.log(formatTagReport(report));
   } finally {
@@ -111,7 +133,11 @@ async function main(): Promise<void> {
   }
 
   if (args.report) {
-    await runReport(config, args.months);
+    await runReport(
+      config,
+      args.subscriptions && !args.monthsGiven ? Math.max(args.months, YEARLY_HISTORY_MONTHS + 2) : args.months,
+      args.subscriptions,
+    );
     return;
   }
 
