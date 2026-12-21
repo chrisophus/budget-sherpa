@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Before a commit, in a few seconds: the staged shell scripts parse, and, when TypeScript or the
+# project's configuration is staged, tsc --noEmit. The tests are in pre-push.
+# Turn the hooks on with: git config core.hooksPath .githooks
+# Sandbox Studio runs this hook as a check (.sandbox/sandbox.yaml, checks: hooks).
+set -euo pipefail
+# In a studio slot, keep npm's cache in the slot, not in the user's home.
+if [ -n "${SANDBOX_SLOT_DIR:-}" ]; then
+  export npm_config_cache="$SANDBOX_SLOT_DIR/npm-cache"
+fi
+top="$(git rev-parse --show-toplevel)"
+cd "$top"
+
+ts=0 scripts=()
+while IFS= read -r -d '' f; do
+  case "$f" in
+    *.ts | *.mts | *.cts | tsconfig*.json | package.json | package-lock.json) ts=1 ;;
+  esac
+  case "$f" in
+    *.sh | .githooks/*) scripts+=("$f") ;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+bad=0
+for f in "${scripts[@]}"; do
+  if ! git show ":$f" | bash -n 2>/dev/null; then
+    echo "$f does not parse:" >&2
+    git show ":$f" | bash -n 2>&1 | sed 's/^/  /' >&2 || true
+    bad=1
+  fi
+done
+
+if [ "$ts" = 1 ]; then
+  # tsc checks the working tree, not the index: an unstaged fix can hide a staged problem.
+  if [ ! -x node_modules/.bin/tsc ]; then
+    echo "pre-commit: node_modules/.bin/tsc is missing; run npm ci" >&2
+    exit 1
+  fi
+  node_modules/.bin/tsc --noEmit || bad=1
+fi
+
+[ "$bad" = 0 ] || echo "commit stopped; git commit --no-verify skips this hook" >&2
+exit "$bad"
