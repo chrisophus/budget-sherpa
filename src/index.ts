@@ -16,6 +16,7 @@ import { input, select, confirm } from '@inquirer/prompts';
 import { runOneOff } from './ui/oneoff.js';
 import { runOneOffReview } from './ui/oneoff-review.js';
 import { runReportCommand } from './cli/report.js';
+import { YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
 import type { Config } from './types.js';
 
 // --- Config ---
@@ -120,7 +121,14 @@ async function main(): Promise<void> {
   if (args.oneoff || args.findOneoffs) return runOneOffMode(args);
 
   if (args.report) {
-    await runReportCommand(args.months);
+    const subscriptions = args.subscriptions;
+    await runReportCommand(
+      subscriptions && !args.monthsGiven ? Math.max(args.months, YEARLY_HISTORY_MONTHS) : args.months,
+      process.env,
+      subscriptions
+        ? { vettedRulesPath: process.env.VETTED_RULES_PATH ?? './vetted-rules.json', dryRun: args.dryRun }
+        : undefined,
+    );
     return;
   }
 

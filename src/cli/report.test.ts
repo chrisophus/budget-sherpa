@@ -45,6 +45,13 @@ describe('runReportCommand', () => {
     expect(out).toContain('hobby');
   });
 
+  it('prints the subscriptions view without an LLM key and skips tagging in dry-run', async () => {
+    await runReportCommand(36, { ...actualEnv }, { vettedRulesPath: '/nonexistent/vetted.json', dryRun: true });
+    const out = log.mock.calls.map(c => String(c[0])).join('\n');
+    expect(out).toContain('Subscriptions (last 36 month(s))');
+    expect(fake.shutdown).toHaveBeenCalled();
+  });
+
   it.each(Object.keys(actualEnv))('fails naming %s when it is missing', async key => {
     const env: NodeJS.ProcessEnv = { ...actualEnv };
     delete env[key];

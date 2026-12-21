@@ -60,6 +60,21 @@ describe('parseCliArgs', () => {
   });
 });
 
+describe('parseCliArgs subscriptions', () => {
+  it('parses report --subscriptions', () => {
+    const a = parseCliArgs(argv('report', '--subscriptions'));
+    expect(a.report).toBe(true);
+    expect(a.subscriptions).toBe(true);
+    expect(a.monthsGiven).toBe(false);
+  });
+
+  it('knows when --months was given', () => {
+    expect(parseCliArgs(argv('report', '--months', '12')).monthsGiven).toBe(true);
+    expect(parseCliArgs(argv('report', '--months=12')).monthsGiven).toBe(true);
+    expect(parseCliArgs(argv('report')).subscriptions).toBe(false);
+  });
+});
+
 describe('parseCliArgs one-off flags', () => {
   it('parses --oneoff with filters', () => {
     const a = parseCliArgs(argv('--oneoff', '--payee', 'ikea', '--month=2026-03', '--min-amount', '250'));

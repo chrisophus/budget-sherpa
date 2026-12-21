@@ -138,6 +138,14 @@ One-offs: 1400.00 total
   2026-10-03      500.00  Cafe
 ```
 
+### Report: subscriptions
+
+```bash
+npm run dev -- report --subscriptions
+```
+
+Finds subscriptions from the transactions alone (no LLM call): a payee whose charges come at a steady weekly, monthly, quarterly or yearly interval (a few days early or late; one missed charge is tolerated) with similar amounts, over at least three charges. Prints each subscription's payee, interval, latest amount, cost per month and per year, and last charge date, then three lists: recurring payees without `#subscription` (you can select some to tag; this records the tag in the vetted rules store like the normal tag step, and the report itself writes nothing to Actual), payees tagged `#subscription` with no charge for more than 1.5 intervals, and price changes (latest amount vs. the earlier steady amount, at one of the last two charges). Payees tagged `#fixed` (rent, insurance) are never listed or offered. Yearly subscriptions need about 36 months of history to reliably show three charges; without `--months` this view reads 36 months, and if you pass a shorter `--months` the report says yearly ones may not be detected. Tagging records the tag in the vetted rules store only; it reaches Actual when the payee next goes through rule creation, and the command says so. Two charges a year apart are listed as "too little history" rather than guessed.
+
 Budget Sherpa will:
 
 1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
@@ -198,9 +206,10 @@ src/
   actual/
     client.ts           — Actual Budget API wrapper
   cli/
-    args.ts             — CLI argument parsing (report, --dir, --skip-transfers, --dry-run, --months, --oneoff)
+    args.ts             — CLI argument parsing (report, --subscriptions, --dir, --skip-transfers, --dry-run, --months, --oneoff)
   core/
     report.ts           — pure monthly-spend-per-tag and base/discretionary summary for `report`
+    subscriptions.ts    — pure recurring-charge detector and lists for `report --subscriptions`
     oneoff-candidates.ts — pure selection of likely one-off transactions
   ui/
     constants.ts        — shared UI constants (TAG_CHOICES)
