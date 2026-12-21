@@ -107,6 +107,14 @@ Options:
 npm run dev -- --dir /path/to/qfx/files --dry-run
 ```
 
+### Report: monthly spending per tag
+
+```bash
+npm run dev -- report --months 6
+```
+
+Reads transactions from every on-budget account and prints one row per month (the last `--months`, default 6, ending with the current month) with the amount spent per tag (`#fixed`, `#discretionary`, `#subscription`, any custom tag) plus an `untagged` column, then lists the untagged payees with the largest totals so you can vet them. The tag is the first of `#fixed`, `#discretionary`, `#subscription` found in a transaction's notes, otherwise the first `#word` starting with a letter (so `#4521` is not a tag). Transfers between on-budget accounts (transfer payees) and income (income-category transactions) are excluded; refunds (positive amounts in a non-income category) reduce spending. A transfer to an off-budget account (e.g. a mortgage payment) counts as spending in its category and tag. Positive transactions with no category (likely deposits) are left out and shown as a separate "uncategorized deposits" total. The command is read-only — it never writes to Actual, with or without `--dry-run`. It needs the Actual connection variables and, for now, an LLM key in `.env` like the main command.
+
 Budget Sherpa will:
 
 1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
@@ -137,7 +145,9 @@ src/
   actual/
     client.ts           — Actual Budget API wrapper
   cli/
-    args.ts             — CLI argument parsing (--dir, --skip-transfers, --dry-run)
+    args.ts             — CLI argument parsing (report, --dir, --skip-transfers, --dry-run, --months)
+  core/
+    report.ts           — pure monthly-spend-per-tag aggregation for `report`
   ui/
     constants.ts        — shared UI constants (TAG_CHOICES)
     browse.ts           — interactive payee table + AI review pass (batch LLM suggestions)
