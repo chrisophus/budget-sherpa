@@ -15,6 +15,9 @@ export interface CliArgs {
   minAmount?: number;
   report: boolean;
   months: number;
+  /** True when --months was passed explicitly. */
+  monthsGiven: boolean;
+  subscriptions: boolean;
 }
 
 export function parseCliArgs(argv: string[]): CliArgs {
@@ -34,6 +37,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
       'month':          { type: 'string' },
       'min-amount':     { type: 'string' },
       months:           { type: 'string',  default: '6' },
+      subscriptions:    { type: 'boolean', default: false },
     },
     allowPositionals: true,
     strict: false,
@@ -95,5 +99,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     minAmount,
     report:        positionals[0] === 'report',
     months,
+    monthsGiven:   argv.slice(2).some(a => a === '--months' || a.startsWith('--months=')),
+    subscriptions: values.subscriptions as boolean,
   };
 }

@@ -60,4 +60,19 @@ describe('main() — report subcommand', () => {
     expect(error).not.toHaveBeenCalled();
     expect(exit).not.toHaveBeenCalled();
   });
+
+  it('runs report --subscriptions with no LLM key (dry-run: nothing written, no prompt)', async () => {
+    process.argv = ['node', 'index.js', 'report', '--subscriptions', '--dry-run'];
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+
+    await import('./index.js');
+
+    await vi.waitFor(() => expect(fake.shutdown).toHaveBeenCalled());
+    const out = log.mock.calls.map(c => String(c[0])).join('\n');
+    expect(out).toContain('Subscriptions (last 36 month(s))');
+    expect(error).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+  });
 });
