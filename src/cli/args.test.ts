@@ -86,3 +86,17 @@ describe('parseCliArgs one-off flags', () => {
     expect(() => parseCliArgs(argv('--month', '2026-13'))).toThrow(/YYYY-MM/);
   });
 });
+
+describe('find-oneoffs options', () => {
+  it('parses the flag and thresholds', () => {
+    const a = parseCliArgs(argv('--find-oneoffs', '--threshold', '150', '--multiplier', '2.5', '--min-history', '3'));
+    expect(a).toMatchObject({ findOneoffs: true, threshold: 150, multiplier: 2.5, minHistory: 3 });
+  });
+  it('leaves them unset by default', () => {
+    expect(parseCliArgs(argv())).toMatchObject({ findOneoffs: false, threshold: undefined });
+  });
+  it('rejects bad values', () => {
+    expect(() => parseCliArgs(argv('--threshold', 'abc'))).toThrow(/--threshold/);
+    expect(() => parseCliArgs(argv('--min-history', '2.5'))).toThrow(/--min-history/);
+  });
+});
