@@ -188,6 +188,12 @@ describe('buildBudgetSummary', () => {
     expect(formatBudgetSummary(s, 3)).toBe('No spending in the last full months.');
   });
 
+  it('does not treat #oneoff-trip as a one-off (same rule as hasTag)', () => {
+    const s = buildBudgetSummary([tx('2026-11-01', -5000, '#oneoff-trip')], c);
+    expect(s.oneOffs).toEqual([]);
+    expect(s.oneOffTotal).toBe(0);
+  });
+
   it('formats a readable summary', () => {
     const s = buildBudgetSummary([tx('2026-11-01', -100000, '#fixed'), tx('2026-11-02', -5000, '#oneoff')], c);
     const out = formatBudgetSummary(s, 3);

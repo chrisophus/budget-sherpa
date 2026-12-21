@@ -1,3 +1,5 @@
+import { hasTag, ONEOFF_TAG } from '../rules/notes-tags.js';
+
 export interface ReportTransaction {
   date: string;            // YYYY-MM-DD
   amount: number;          // integer cents, negative = spending
@@ -166,7 +168,7 @@ export interface BudgetSummary {
 }
 
 function hasOneOffTag(notes: string | null | undefined): boolean {
-  return !!notes && /(?:^|\s)#oneoff\b/i.test(notes);
+  return hasTag(notes, ONEOFF_TAG);
 }
 
 function stat(values: Map<string, number>, months: string[]): MonthStat | null {
