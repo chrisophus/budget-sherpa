@@ -316,6 +316,10 @@ There is no ESLint or Prettier config. Follow the style visible in existing sour
 - Trailing commas in multi-line structures
 - `async/await` preferred over raw Promise chains
 
+### Subcommands That Make No LLM Call
+
+Subcommands that make no LLM call (such as `report`) must read only the config they need (e.g. `loadActualSettings()` in `src/cli/report.ts`) and must be dispatched in `main()` **before** `loadConfig()`, so a missing LLM key cannot block them. `loadConfig()` demands an LLM key; never route a subcommand through it unless it uses the LLM. Add an index-level test (`src/index.test.ts`) that runs `main()` for the subcommand with only its own env vars set.
+
 ### Dry-Run Mode
 
 When `--dry-run` is set, **no writes** should be made to Actual Budget. All `ActualClient` write methods (`createRule`, `createPayee`, `importTransactions`, `updateTransaction`) must be guarded. Check the `dryRun` flag from the parsed config before calling any write operation.

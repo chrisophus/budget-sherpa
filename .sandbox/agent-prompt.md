@@ -14,4 +14,9 @@ vets. The code and its tests are in `src/` (each `*.test.ts` beside the file it 
 - Dependencies are installed. Run `npm run typecheck` and `npm test` (or `npm run check` for both)
   and say in your reply what you ran and what it said. Do not add dependencies unless the issue asks
   for it.
+- When adding a CLI command or subcommand: if it makes no LLM call, read only the config it needs and
+  dispatch it before `loadConfig()` in `src/index.ts` (see CLAUDE.md). Before finishing, confirm it does
+  not demand unrelated settings: since you must not run the CLI itself, do this with an index-level test
+  (`src/index.test.ts`) that runs `main()` with only the command's own env vars set and a mocked
+  `ActualClient`.
 - Never edit `dist/`; it is build output.
