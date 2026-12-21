@@ -158,9 +158,9 @@ The period is the last `--months` months (default 6); earlier transactions are u
 A decision model (TypeSafe System One, "Jev") takes a text and yes/no questions and returns a probability per question, with no generated text. It is separate from the text LLM, which still writes all payee names and categories. With no decision model configured nothing changes.
 
 ```env
-SYSTEM_ONE_URL=https://...     # both URL and key are needed to turn it on
-SYSTEM_ONE_KEY=...
-# SYSTEM_ONE_MODEL=...
+SYSTEM_ONE_KEY=...             # the key alone turns it on
+# SYSTEM_ONE_URL=https://api.typesafe.ai/v1/systemone
+# SYSTEM_ONE_MODEL=jev-latest
 # DECISION_CUTOFF=0.9          # above 0.5, up to 1; unset = never decide without a prompt
 ```
 
