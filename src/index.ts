@@ -14,7 +14,7 @@ import { browseAndVet, vetCategoryGaps } from './ui/browse.js';
 import { parseCliArgs } from './cli/args.js';
 import { input, select, confirm } from '@inquirer/prompts';
 import { runOneOff } from './ui/oneoff.js';
-import { buildTagReport, formatTagReport } from './core/report.js';
+import { runReportCommand } from './cli/report.js';
 import type { Config } from './types.js';
 
 // --- Config ---
@@ -96,53 +96,22 @@ async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<voi
   }
 }
 
-// --- Report (read-only) ---
-
-async function runReport(config: Config, months: number): Promise<void> {
-  const actual = new ActualClient();
-  await actual.init(config.actualServerUrl, config.actualPassword, config.actualBudgetId);
-  try {
-    const [accounts, payees, groups] = await Promise.all([
-      actual.getAccounts(), actual.getPayees(), actual.getCategoryGroups(),
-    ]);
-    const offBudgetIds = new Set(accounts.filter(a => a.offbudget).map(a => a.id));
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1))
-      .toISOString().slice(0, 10);
-    const txs = (await Promise.all(
-      accounts.filter(a => !a.offbudget).map(a => actual.getTransactions(a.id, start)),
-    )).flat();
-    const report = buildTagReport(txs, {
-      payeeById: new Map(payees.map(p => [p.id, p.name])),
-      transferPayeeIds: new Set(
-        payees.filter(p => p.transfer_acct && !offBudgetIds.has(p.transfer_acct)).map(p => p.id),
-      ),
-      incomeCategoryIds: new Set(groups.filter(g => g.is_income).flatMap(g => g.categories.map(c => c.id))),
-      months,
-      now,
-    });
-    console.log(chalk.bold(`\nSpending per month by tag (last ${months} month(s))\n`));
-    console.log(formatTagReport(report));
-  } finally {
-    await actual.shutdown();
-  }
-}
-
 // --- Main ---
 
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv);
   if (args.oneoff) return runOneOffMode(args);
+
+  if (args.report) {
+    await runReportCommand(args.months);
+    return;
+  }
+
   const config = loadConfig();
   config.dryRun = args.dryRun;
 
   if (config.actualCaCert) {
     process.env.NODE_EXTRA_CA_CERTS = config.actualCaCert;
-  }
-
-  if (args.report) {
-    await runReport(config, args.months);
-    return;
   }
 
   const qfxDir = resolve(args.dir);
