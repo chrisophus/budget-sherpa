@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 
 import { ActualClient } from '../actual/client.js';
-import { buildTagReport, formatTagReport } from '../core/report.js';
+import { buildBudgetSummary, buildTagReport, formatBudgetSummary, formatTagReport } from '../core/report.js';
 
 export interface ActualSettings {
   actualServerUrl: string;
@@ -34,12 +34,13 @@ export async function runReport(settings: ActualSettings, months: number): Promi
     ]);
     const offBudgetIds = new Set(accounts.filter(a => a.offbudget).map(a => a.id));
     const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1))
+    // One month earlier than the table needs: the summary uses the N full months before this one.
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1))
       .toISOString().slice(0, 10);
     const txs = (await Promise.all(
       accounts.filter(a => !a.offbudget).map(a => actual.getTransactions(a.id, start)),
     )).flat();
-    const report = buildTagReport(txs, {
+    const ctx = {
       payeeById: new Map(payees.map(p => [p.id, p.name])),
       transferPayeeIds: new Set(
         payees.filter(p => p.transfer_acct && !offBudgetIds.has(p.transfer_acct)).map(p => p.id),
@@ -47,9 +48,13 @@ export async function runReport(settings: ActualSettings, months: number): Promi
       incomeCategoryIds: new Set(groups.filter(g => g.is_income).flatMap(g => g.categories.map(c => c.id))),
       months,
       now,
-    });
+    };
+    const report = buildTagReport(txs, ctx);
+    const summary = buildBudgetSummary(txs, ctx);
     console.log(chalk.bold(`\nSpending per month by tag (last ${months} month(s))\n`));
     console.log(formatTagReport(report));
+    console.log(chalk.bold(`\nBase budget and discretionary, without one-offs\n`));
+    console.log(formatBudgetSummary(summary, months));
   } finally {
     await actual.shutdown();
   }

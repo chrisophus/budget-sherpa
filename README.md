@@ -115,6 +115,29 @@ npm run dev -- report --months 6
 
 Reads transactions from every on-budget account and prints one row per month (the last `--months`, default 6, ending with the current month) with the amount spent per tag (`#fixed`, `#discretionary`, `#subscription`, any custom tag) plus an `untagged` column, then lists the untagged payees with the largest totals so you can vet them. The tag is the first of `#fixed`, `#discretionary`, `#subscription` found in a transaction's notes, otherwise the first `#word` starting with a letter (so `#4521` is not a tag). Transfers between on-budget accounts (transfer payees) and income (income-category transactions) are excluded; refunds (positive amounts in a non-income category) reduce spending. A transfer to an off-budget account (e.g. a mortgage payment) counts as spending in its category and tag. Positive transactions with no category (likely deposits) are left out and shown as a separate "uncategorized deposits" total. The command is read-only — it never writes to Actual, with or without `--dry-run`. It needs only the `ACTUAL_*` connection variables in `.env`; no LLM key is required.
 
+Below the table, `report` prints a summary over the last `--months` **full** calendar months (the current, partial month is left out), each with its lowest and highest month:
+
+- **Base budget** — monthly average of `#fixed` + `#subscription`
+- **Discretionary** — monthly average of `#discretionary`
+- **Untagged** — monthly average of untagged spending, so the gap stays visible
+- **Other tags** — monthly average of spending under any custom tag (e.g. `#hobby`), so the summary adds up to the table
+- **One-offs** — every `#oneoff` transaction listed on its own line with a total. A `#oneoff` transaction is in none of the averages, whatever its other tag. Only one-offs in those full months are listed.
+
+A month with nothing in a tag counts as 0. If your data starts later than the window, only months from the first month with spending are averaged, and the output says so.
+
+```
+Monthly averages over 3 full month(s), 2026-09 to 2026-11:
+  Base budget       1006.67   low 1000.00 (2026-09)   high 1020.00 (2026-10)
+  Discretionary       40.00   low 0.00 (2026-10)   high 90.00 (2026-11)
+  Untagged             2.00   low 0.00 (2026-09)   high 6.00 (2026-10)
+  Other tags           0.00   low 0.00 (2026-09)   high 0.00 (2026-09)
+  (#oneoff transactions are in none of these; base = #fixed + #subscription; other tags = any custom tag)
+
+One-offs: 1400.00 total
+  2026-10-02      900.00  Furniture Store
+  2026-10-03      500.00  Cafe
+```
+
 Budget Sherpa will:
 
 1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
@@ -177,7 +200,7 @@ src/
   cli/
     args.ts             — CLI argument parsing (report, --dir, --skip-transfers, --dry-run, --months, --oneoff)
   core/
-    report.ts           — pure monthly-spend-per-tag aggregation for `report`
+    report.ts           — pure monthly-spend-per-tag and base/discretionary summary for `report`
     oneoff-candidates.ts — pure selection of likely one-off transactions
   ui/
     constants.ts        — shared UI constants (TAG_CHOICES)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTagReport, extractTag, formatTagReport, type ReportContext } from './report.js';
+import { buildBudgetSummary, buildTagReport, extractTag, formatBudgetSummary, formatTagReport, type ReportContext } from './report.js';
 
 const ctx: ReportContext = {
   payeeById: new Map([['p1', 'Landlord'], ['p2', 'Netflix'], ['p3', 'Cafe'], ['p4', 'Savings'], ['p5', 'Employer']]),
@@ -97,5 +97,108 @@ describe('uncategorized deposits', () => {
     expect(r.rows[2].total).toBe(200000);
     expect(r.uncategorizedInflows).toBe(300000);
     expect(formatTagReport(r)).toContain('3000.00');
+  });
+});
+
+describe('buildBudgetSummary', () => {
+  const c: ReportContext = { ...ctx, months: 3 }; // now = Dec 2026 -> Sep, Oct, Nov
+  const tx = (date: string, amount: number, notes: string | null, payee = 'p3') =>
+    ({ date, amount, payee, category: 'c3', notes });
+
+  it('averages tags over full months, with lowest and highest', () => {
+    const s = buildBudgetSummary([
+      tx('2026-09-01', -100000, '#fixed'),
+      tx('2026-10-01', -100000, '#fixed'),
+      tx('2026-10-05', -2000, '#subscription'),
+      tx('2026-11-01', -100000, '#fixed'),
+      tx('2026-09-10', -3000, '#discretionary'),
+      tx('2026-11-10', -9000, '#discretionary'),
+      tx('2026-10-10', -600, null),
+    ], c);
+    expect(s.months).toEqual(['2026-09', '2026-10', '2026-11']);
+    expect(s.base).toEqual({
+      average: 100667,
+      lowest: { month: '2026-09', amount: 100000 },
+      highest: { month: '2026-10', amount: 102000 },
+    });
+    expect(s.discretionary?.average).toBe(4000);
+    expect(s.discretionary?.lowest).toEqual({ month: '2026-10', amount: 0 });
+    expect(s.untagged?.average).toBe(200);
+  });
+
+  it('keeps a one-off that also carries #discretionary out of the averages', () => {
+    const s = buildBudgetSummary([
+      tx('2026-10-01', -3000, '#discretionary'),
+      tx('2026-10-02', -90000, '#discretionary #oneoff', 'p1'),
+      tx('2026-10-03', -50000, '#oneoff'),
+    ], c);
+    expect(s.discretionary?.average).toBe(1500);
+    expect(s.untagged?.average).toBe(0);
+    expect(s.oneOffTotal).toBe(140000);
+    expect(s.oneOffs).toEqual([
+      { date: '2026-10-02', payee: 'Landlord', amount: 90000 },
+      { date: '2026-10-03', payee: 'Cafe', amount: 50000 },
+    ]);
+  });
+
+  it('leaves out the partial current month', () => {
+    const s = buildBudgetSummary([
+      tx('2026-11-01', -3000, '#discretionary'),
+      tx('2026-12-02', -99999, '#discretionary'),
+      tx('2026-12-03', -99999, '#oneoff'),
+    ], c);
+    expect(s.discretionary?.average).toBe(3000);
+    expect(s.oneOffs).toEqual([]);
+  });
+
+  it('averages only from the first month with data when there are fewer than N months', () => {
+    const s = buildBudgetSummary([tx('2026-10-01', -4000, '#discretionary'), tx('2026-11-01', -2000, '#discretionary')], c);
+    expect(s.months).toEqual(['2026-10', '2026-11']);
+    expect(s.discretionary?.average).toBe(3000);
+    expect(formatBudgetSummary(s, 3)).toContain('only 2 of 3 requested');
+  });
+
+  it('counts a month with nothing in a tag as zero', () => {
+    const s = buildBudgetSummary([
+      tx('2026-09-01', -3000, '#discretionary'),
+      tx('2026-10-01', -1000, '#fixed'),
+      tx('2026-11-01', -1000, '#fixed'),
+    ], c);
+    expect(s.discretionary).toEqual({
+      average: 1000,
+      lowest: { month: '2026-10', amount: 0 },
+      highest: { month: '2026-09', amount: 3000 },
+    });
+  });
+
+  it('counts custom-tag spending in its own bucket', () => {
+    const s = buildBudgetSummary([
+      tx('2026-11-01', -100000, '#fixed'),
+      tx('2026-11-02', -20000, '#hobby'),
+    ], c);
+    expect(s.base?.average).toBe(100000);
+    expect(s.untagged?.average).toBe(0);
+    expect(s.other?.average).toBe(20000);
+    expect(formatBudgetSummary(s, 3)).toContain('Other tags');
+  });
+
+  it('handles no data', () => {
+    const s = buildBudgetSummary([], c);
+    expect(s.base).toBeNull();
+    expect(formatBudgetSummary(s, 3)).toBe('No spending in the last full months.');
+  });
+
+  it('does not treat #oneoff-trip as a one-off (same rule as hasTag)', () => {
+    const s = buildBudgetSummary([tx('2026-11-01', -5000, '#oneoff-trip')], c);
+    expect(s.oneOffs).toEqual([]);
+    expect(s.oneOffTotal).toBe(0);
+  });
+
+  it('formats a readable summary', () => {
+    const s = buildBudgetSummary([tx('2026-11-01', -100000, '#fixed'), tx('2026-11-02', -5000, '#oneoff')], c);
+    const out = formatBudgetSummary(s, 3);
+    expect(out).toContain('Base budget');
+    expect(out).toContain('1000.00');
+    expect(out).toContain('One-offs: 50.00 total');
   });
 });
