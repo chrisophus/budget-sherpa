@@ -56,4 +56,16 @@ describe('parseCliArgs one-off flags', () => {
     expect(a.oneoff).toBe(false);
     expect(a.minAmount).toBeUndefined();
   });
+  it('rejects value-less filters', () => {
+    expect(() => parseCliArgs(argv('--oneoff', '--min-amount'))).toThrow(/--min-amount/);
+    expect(() => parseCliArgs(argv('--payee', '--oneoff'))).toThrow(/--payee/);
+    expect(() => parseCliArgs(argv('--month'))).toThrow(/--month/);
+  });
+  it('rejects a non-numeric --min-amount', () => {
+    expect(() => parseCliArgs(argv('--min-amount', 'abc'))).toThrow(/number/);
+  });
+  it('rejects a malformed --month', () => {
+    expect(() => parseCliArgs(argv('--month', '2026-0'))).toThrow(/YYYY-MM/);
+    expect(() => parseCliArgs(argv('--month', '2026-13'))).toThrow(/YYYY-MM/);
+  });
 });

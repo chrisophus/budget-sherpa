@@ -107,6 +107,15 @@ Options:
 npm run dev -- --dir /path/to/qfx/files --dry-run
 ```
 
+Budget Sherpa will:
+
+1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
+2. Map each QFX account to an Actual Budget account (or create new accounts)
+3. Walk through unique payees: clean → categorize → tag
+4. At session end: review rules → create in Actual Budget → import → link transfers
+
+On subsequent runs, previously approved payees are skipped automatically.
+
 ## Marking one-off transactions (`#oneoff`)
 
 Payee tags apply to every transaction at a payee. To keep a single large charge (say, one furniture order from a store you also use monthly) out of your regular budget numbers, tag just that transaction with `#oneoff`. The tag is written into the transaction's notes with `updateTransaction`; no rule is created. A transaction can carry both a payee tag (e.g. `#discretionary`) and `#oneoff`. Adding it twice leaves one copy, and removing it leaves the rest of the notes untouched.
@@ -122,15 +131,6 @@ npm run dev -- --oneoff [--payee <text>] [--month YYYY-MM] [--min-amount <dollar
 | `--month <YYYY-MM>` | Only transactions in that month |
 | `--min-amount <dollars>` | Only transactions of at least this size (debit or credit) |
 | `--dry-run` | Show the notes that would be written; change nothing |
-
-Budget Sherpa will:
-
-1. Connect to your Actual Budget server (auto-recovers if the local cache is stale)
-2. Map each QFX account to an Actual Budget account (or create new accounts)
-3. Walk through unique payees: clean → categorize → tag
-4. At session end: review rules → create in Actual Budget → import → link transfers
-
-On subsequent runs, previously approved payees are skipped automatically.
 
 ## Account mapping
 
