@@ -76,6 +76,7 @@ async function runReport(config: Config, months: number): Promise<void> {
     const [accounts, payees, groups] = await Promise.all([
       actual.getAccounts(), actual.getPayees(), actual.getCategoryGroups(),
     ]);
+    const offBudgetIds = new Set(accounts.filter(a => a.offbudget).map(a => a.id));
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1))
       .toISOString().slice(0, 10);
@@ -84,7 +85,9 @@ async function runReport(config: Config, months: number): Promise<void> {
     )).flat();
     const report = buildTagReport(txs, {
       payeeById: new Map(payees.map(p => [p.id, p.name])),
-      transferPayeeIds: new Set(payees.filter(p => p.transfer_acct).map(p => p.id)),
+      transferPayeeIds: new Set(
+        payees.filter(p => p.transfer_acct && !offBudgetIds.has(p.transfer_acct)).map(p => p.id),
+      ),
       incomeCategoryIds: new Set(groups.filter(g => g.is_income).flatMap(g => g.categories.map(c => c.id))),
       months,
       now,

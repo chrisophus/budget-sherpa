@@ -10,7 +10,7 @@ export interface ReportTransaction {
 export interface ReportContext {
   /** Payee id -> name. */
   payeeById: Map<string, string>;
-  /** Ids of transfer payees (payees with transfer_acct). */
+  /** Ids of payees for transfers between on-budget accounts; transfers to off-budget accounts are spending. */
   transferPayeeIds: Set<string>;
   /** Ids of categories in income groups. */
   incomeCategoryIds: Set<string>;
@@ -75,7 +75,7 @@ export function buildTagReport(txs: ReportTransaction[], ctx: ReportContext): Ta
   for (const tx of txs) {
     const row = rowsByMonth.get(tx.date.slice(0, 7));
     if (!row) continue;
-    if (tx.transfer_id || (tx.payee && ctx.transferPayeeIds.has(tx.payee))) continue;
+    if (tx.payee && ctx.transferPayeeIds.has(tx.payee)) continue;
     if (tx.category && ctx.incomeCategoryIds.has(tx.category)) continue;
 
     if (tx.amount > 0 && !tx.category) {

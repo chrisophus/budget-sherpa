@@ -58,6 +58,14 @@ describe('buildTagReport', () => {
     expect(report.rows[2].total).toBe(7000 - 1000 + 2500);
   });
 
+  it('counts a transfer to an off-budget account as spending', () => {
+    const r = buildTagReport(
+      [{ date: '2026-12-04', amount: -200000, payee: 'pm', category: 'c1', notes: '#fixed', transfer_id: 't1' }],
+      { ...ctx, payeeById: new Map([['pm', 'Mortgage']]), transferPayeeIds: new Set() },
+    );
+    expect(r.rows[2].byTag.fixed).toBe(200000);
+  });
+
   it('nets refunds against spending', () => {
     expect(report.rows[2].byTag.discretionary).toBe(1500);
   });
