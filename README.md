@@ -153,6 +153,21 @@ Scans transactions already in Actual (no LLM call, no QFX files) and offers like
 
 The period is the last `--months` months (default 6); earlier transactions are used only as history. Transactions already tagged `#oneoff`, transfers, income and refunds are never offered. Payees tagged `#fixed` or `#subscription` are offered only by the outlier rule. "Not a one-off" answers are stored by transaction id in the vetted-rules file (`notOneOff`) so they are not asked again; skipped ones come back next run. With `--dry-run` nothing is written to Actual or to that file.
 
+## Decision model (optional)
+
+A decision model (TypeSafe System One, "Jev") takes a text and yes/no questions and returns a probability per question, with no generated text. It is separate from the text LLM, which still writes all payee names and categories. With no decision model configured nothing changes.
+
+```env
+SYSTEM_ONE_URL=https://...     # both URL and key are needed to turn it on
+SYSTEM_ONE_KEY=...
+# SYSTEM_ONE_MODEL=...
+# DECISION_CUTOFF=0.9          # above 0.5, up to 1; unset = never decide without a prompt
+```
+
+- **Tags:** for each new payee it is asked `is_fixed`, `is_subscription` and `is_discretionary`. The most likely tag is offered first in the tag prompt. With `DECISION_CUTOFF` set, a tag is applied without a prompt when exactly one answer reaches the cutoff (two confident tags are left to you). The end-of-session review lists those tags and lets you change any.
+- **One-offs (`--find-oneoffs`):** each candidate is asked `unlikely_to_recur` from the payee, amount and history. Candidates are shown most likely first. With `DECISION_CUTOFF` set, ones the model is sure are routine (score at or below `1 - cutoff`) are not asked; they are listed at the end and you can review them.
+- If the model cannot be reached (error or 10 s timeout) Budget Sherpa says so once and prompts as usual.
+
 ## Account mapping
 
 Budget Sherpa detects whether each QFX file is a credit card or checking account (`<CCACCTFROM>` vs `<BANKACCTFROM>`) and prompts you to map each to an existing Actual Budget account or create a new one.
@@ -172,6 +187,11 @@ src/
     anthropic.ts        — Anthropic adapter (Haiku for proposals, Sonnet for AI review)
     openai.ts           — OpenAI adapter (gpt-4o-mini for proposals, gpt-4o for AI review)
     prompts.ts          — shared LLM prompt builders
+  decision/
+    decider.ts          — Decider interface (text + yes/no questions → probabilities)
+    system-one.ts       — System One adapter (env: SYSTEM_ONE_URL/KEY/MODEL)
+    logic.ts            — pure cutoff, ranking and ordering functions
+    assist.ts           — fallback-once wrapper and log of decisions made without a prompt
   actual/
     client.ts           — Actual Budget API wrapper
   cli/

@@ -6,6 +6,8 @@ import type { ActualClient } from '../actual/client.js';
 import { detectAndLinkTransfers } from './transfers.js';
 import { TAG_CHOICES } from './constants.js';
 import { buildConsolidationGroups } from '../core/session.js';
+import type { DecisionAssist } from '../decision/assist.js';
+import { reviewAutoTags } from './auto-review.js';
 
 // ── Edit session decisions ─────────────────────────────────────────────────────
 
@@ -444,11 +446,14 @@ export async function runEndOfSession(
   dryRun = false,
   importMode = false,
   llm?: LLMAdapter,
+  assist?: DecisionAssist,
 ): Promise<void> {
   if (dryRun) {
     console.log(chalk.bold.yellow('\n[DRY RUN — no changes will be made to Actual Budget]'));
   }
   console.log('\n' + chalk.bold('── End of Session ───────────────────────────'));
+
+  if (assist) await reviewAutoTags(assist.log, vetted);
 
   // ── Review / fix decisions ─────────────────────────────────────────────────
   if (vetted.getSessionRules().some(r => r.stage === 'pre')) {

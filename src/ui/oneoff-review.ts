@@ -1,8 +1,12 @@
 import chalk from 'chalk';
 import { select } from '@inquirer/prompts';
 import { ONEOFF_TAG, addTag } from '../rules/notes-tags.js';
+import type { DecisionAssist } from '../decision/assist.js';
+import { ONEOFF_QUESTIONS, oneOffScore, isSureRoutine, orderByScore } from '../decision/logic.js';
+import { withConcurrency } from './browse.js';
 import {
   findOneOffCandidates,
+  median,
   type OneOffCandidate,
   type OneOffOptions,
 } from '../core/oneoff-candidates.js';
@@ -24,6 +28,8 @@ export interface OneOffReviewResult {
   marked: number;
   notOneOff: number;
   skipped: number;
+  /** Candidates the decision model was sure are routine and so were not asked (only with a decision model). */
+  leftOut?: number;
 }
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
@@ -42,6 +48,7 @@ export async function runOneOffReview(
   options: Partial<OneOffOptions>,
   dryRun: boolean,
   now = new Date(),
+  assist?: DecisionAssist,
 ): Promise<OneOffReviewResult> {
   const [accounts, payees, groups] = await Promise.all([
     actual.getAccounts(), actual.getPayees(), actual.getCategoryGroups(),
@@ -71,35 +78,98 @@ export async function runOneOffReview(
     console.log(chalk.yellow('No likely one-off transactions to review.'));
     return result;
   }
+
+  let toAsk = candidates;
+  let routine: OneOffCandidate[] = [];
+  if (assist) {
+    const scores = await scoreCandidates(candidates, txs, payeeName, assist);
+    toAsk = orderByScore(candidates, scores);
+    const sure = new Set(candidates.filter((_, i) => isSureRoutine(scores[i], assist.cutoff)));
+    routine = toAsk.filter(c => sure.has(c));
+    toAsk = toAsk.filter(c => !sure.has(c));
+    for (const c of routine) {
+      const p = 1 - (scores[candidates.indexOf(c)] ?? 0);
+      assist.log.add({ kind: 'oneoff', subject: c.tx.id, value: 'routine', probability: p });
+    }
+    result.leftOut = routine.length;
+  }
+
   console.log(chalk.bold(`${candidates.length} likely one-off transaction(s) to review.\n`));
 
-  for (const c of candidates) {
-    const name = (c.tx.payee && payeeName.get(c.tx.payee)) || '(no payee)';
-    const answer = await select<'oneoff' | 'not' | 'skip'>({
-      message: describeCandidate(c, name),
+  const ask = async (list: OneOffCandidate[]) => {
+    for (const c of list) {
+      const name = (c.tx.payee && payeeName.get(c.tx.payee)) || '(no payee)';
+      const answer = await select<'oneoff' | 'not' | 'skip'>({
+        message: describeCandidate(c, name),
+        choices: [
+          { name: `Mark as #${ONEOFF_TAG}`, value: 'oneoff' },
+          { name: 'Not a one-off (do not ask again)', value: 'not' },
+          { name: 'Skip for now', value: 'skip' },
+        ],
+      });
+
+      if (answer === 'oneoff') {
+        const notes = addTag(c.tx.notes, ONEOFF_TAG);
+        if (dryRun) {
+          console.log(chalk.yellow(`[dry-run] would set notes to "${notes}" on ${c.tx.id}`));
+        } else {
+          await actual.updateTransaction(c.tx.id, { notes });
+          console.log(chalk.green(`✓ tagged #${ONEOFF_TAG}`));
+        }
+        result.marked++;
+      } else if (answer === 'not') {
+        if (dryRun) console.log(chalk.yellow(`[dry-run] would remember ${c.tx.id} as not a one-off`));
+        else store.markNotOneOff(c.tx.id);
+        result.notOneOff++;
+      } else {
+        result.skipped++;
+      }
+    }
+  };
+
+  await ask(toAsk);
+
+  // Candidates the model is sure are routine were not asked; list them and let the person review them.
+  if (routine.length > 0) {
+    console.log('\n' + chalk.bold(`── ${routine.length} candidate(s) left out as routine ──────────`));
+    for (const c of routine) {
+      console.log('  ' + describeCandidate(c, (c.tx.payee && payeeName.get(c.tx.payee)) || '(no payee)'));
+    }
+    const again = await select<'review' | 'keep'>({
+      message: 'Review these too?',
       choices: [
-        { name: `Mark as #${ONEOFF_TAG}`, value: 'oneoff' },
-        { name: 'Not a one-off (do not ask again)', value: 'not' },
-        { name: 'Skip for now', value: 'skip' },
+        { name: 'No, leave them out', value: 'keep' },
+        { name: 'Yes, ask about each', value: 'review' },
       ],
     });
-
-    if (answer === 'oneoff') {
-      const notes = addTag(c.tx.notes, ONEOFF_TAG);
-      if (dryRun) {
-        console.log(chalk.yellow(`[dry-run] would set notes to "${notes}" on ${c.tx.id}`));
-      } else {
-        await actual.updateTransaction(c.tx.id, { notes });
-        console.log(chalk.green(`✓ tagged #${ONEOFF_TAG}`));
-      }
-      result.marked++;
-    } else if (answer === 'not') {
-      if (dryRun) console.log(chalk.yellow(`[dry-run] would remember ${c.tx.id} as not a one-off`));
-      else store.markNotOneOff(c.tx.id);
-      result.notOneOff++;
-    } else {
-      result.skipped++;
-    }
+    if (again === 'review') await ask(routine);
   }
   return result;
+}
+
+/** Asks the decision model whether each candidate is unlikely to recur; undefined where it gave no answer. */
+async function scoreCandidates(
+  candidates: OneOffCandidate[],
+  txs: Array<{ id: string; date: string; amount: number; payee?: string | null }>,
+  payeeName: Map<string, string>,
+  assist: DecisionAssist,
+): Promise<Array<number | undefined>> {
+  const scores: Array<number | undefined> = new Array(candidates.length).fill(undefined);
+  await withConcurrency(candidates.map((c, i) => ({ c, i })), 5, async ({ c, i }) => {
+    const earlier = txs.filter(t => t.payee === c.tx.payee && t.amount < 0 && t.date < c.tx.date && t.id !== c.tx.id);
+    const text = describeOneOffForDecision(
+      (c.tx.payee && payeeName.get(c.tx.payee)) || '(no payee)', c.amount, earlier.map(t => -t.amount),
+    );
+    const probs = await assist.decide(text, ONEOFF_QUESTIONS);
+    if (probs) scores[i] = oneOffScore(probs);
+  });
+  return scores;
+}
+
+/** Text the decision model sees for a one-off candidate: payee, amount and the payee's history. */
+export function describeOneOffForDecision(payee: string, amountCents: number, earlierCents: number[]): string {
+  const history = earlierCents.length === 0
+    ? 'no earlier purchases'
+    : `${earlierCents.length} earlier purchase(s), usual ${dollars(median(earlierCents))}, largest ${dollars(Math.max(...earlierCents))}`;
+  return `Payee: ${payee}\nAmount: ${dollars(amountCents)}\nHistory: ${history}`;
 }
