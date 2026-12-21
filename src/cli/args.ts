@@ -9,10 +9,12 @@ export interface CliArgs {
   payee?: string;
   month?: string;
   minAmount?: number;
+  report: boolean;
+  months: number;
 }
 
 export function parseCliArgs(argv: string[]): CliArgs {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: argv.slice(2),
     options: {
       dir:              { type: 'string',  default: '.' },
@@ -23,6 +25,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
       'payee':          { type: 'string' },
       'month':          { type: 'string' },
       'min-amount':     { type: 'string' },
+      months:           { type: 'string',  default: '6' },
     },
     allowPositionals: true,
     strict: false,
@@ -51,6 +54,11 @@ export function parseCliArgs(argv: string[]): CliArgs {
     }
   }
 
+  const months = Number(values.months);
+  if (!Number.isInteger(months) || months < 1) {
+    throw new Error(`--months must be a positive whole number (got "${values.months}")`);
+  }
+
   return {
     dir:           values.dir as string,
     skipTransfers: values['skip-transfers'] as boolean,
@@ -60,5 +68,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     payee,
     month,
     minAmount,
+    report:        positionals[0] === 'report',
+    months,
   };
 }

@@ -41,6 +41,23 @@ describe('parseCliArgs', () => {
     expect(result.skipTransfers).toBe(true);
     expect(result.dryRun).toBe(true);
   });
+
+  it('defaults report to false and months to 6', () => {
+    const r = parseCliArgs(argv());
+    expect(r.report).toBe(false);
+    expect(r.months).toBe(6);
+  });
+
+  it('detects the report command and parses --months', () => {
+    const r = parseCliArgs(argv('report', '--months', '12'));
+    expect(r.report).toBe(true);
+    expect(r.months).toBe(12);
+  });
+
+  it('rejects an invalid --months', () => {
+    expect(() => parseCliArgs(argv('report', '--months', 'abc'))).toThrow(/--months/);
+    expect(() => parseCliArgs(argv('report', '--months', '0'))).toThrow(/--months/);
+  });
 });
 
 describe('parseCliArgs one-off flags', () => {
