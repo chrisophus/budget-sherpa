@@ -101,7 +101,9 @@ async function runReport(config: Config, months: number, subscriptions = false):
       const sub = buildSubscriptionReport(txs, { ...reportCtx, vettedTags, historyMonths: months });
       console.log(chalk.bold(`\nSubscriptions (last ${months} month(s))\n`));
       console.log(formatSubscriptionReport(sub));
-      if (sub.untagged.length > 0) {
+      if (sub.untagged.length > 0 && config.dryRun) {
+        console.log(chalk.yellow('\n[dry-run] Not offering to tag: tagging writes the vetted rules file.'));
+      } else if (sub.untagged.length > 0) {
         const chosen = await checkbox({
           message: 'Tag these payees #subscription? (space to select, enter to confirm)',
           choices: sub.untagged.map(s => ({ name: s.payee, value: s.payee })),

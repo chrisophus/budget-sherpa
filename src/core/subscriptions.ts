@@ -65,48 +65,65 @@ export function detectRecurring(charges: Charge[]): Detection {
   if (sorted.length < 2) return { kind: 'none' };
 
   const days = sorted.map(c => day(c.date));
-  const gaps = days.slice(1).map((d, i) => d - days[i]);
-  const shortest = Math.min(...gaps);
-  const interval = ORDER.find(i => gapMultiple(shortest, INTERVALS[i]) === 1);
-  if (!interval) return { kind: 'none' };
-  const spec = INTERVALS[interval];
 
-  const multiples = gaps.map(g => gapMultiple(g, spec));
-  if (multiples.some(m => m === 0)) return { kind: 'none' };
-
-  if (sorted.length < MIN_CHARGES) {
-    // Two charges one year apart: could be yearly, but we cannot tell from two.
-    return interval === 'yearly' ? { kind: 'insufficient-history', interval } : { kind: 'none' };
-  }
-  // At most one missed charge per three gaps; otherwise it is not steady.
-  if (multiples.filter(m => m === 2).length * 2 > multiples.length) return { kind: 'none' };
-
-  // Amounts: levels of similar amounts, at most two, one step apart.
-  const levels: { start: number; amount: number }[] = [];
-  sorted.forEach((c, i) => {
-    const level = levels[levels.length - 1];
-    if (!level || Math.abs(c.amount - level.amount) > level.amount * SAME_AMOUNT) {
-      levels.push({ start: i, amount: c.amount });
+  let tooLittle: Interval | undefined;
+  for (const interval of ORDER) {
+    const spec = INTERVALS[interval];
+    // Only the most recent steady run counts: walk back while gaps fit the interval.
+    let start = sorted.length - 1;
+    const multiples: number[] = [];
+    while (start > 0) {
+      const m = gapMultiple(days[start] - days[start - 1], spec);
+      if (m === 0) break;
+      multiples.unshift(m);
+      start--;
     }
-  });
-  if (levels.length > 2) return { kind: 'none' };
-  if (levels.length === 2) {
-    const ratio = levels[1].amount / levels[0].amount;
-    if (ratio > MAX_PRICE_RATIO || ratio < 1 / MAX_PRICE_RATIO) return { kind: 'none' };
-  }
+    let run = sorted.slice(start);
+    if (run.length < 2) continue;
 
-  const last = sorted[sorted.length - 1];
-  const result: Detection = {
-    kind: 'recurring',
-    interval,
-    latestAmount: last.amount,
-    lastDate: last.date,
-    count: sorted.length,
-  };
-  if (levels.length === 2 && levels[1].start >= sorted.length - 2) {
-    result.priceChange = { from: sorted[levels[1].start - 1].amount, to: last.amount };
+    // Within the run, a price step larger than allowed ends the run.
+    for (let i = run.length - 1; i > 0; i--) {
+      const ratio = run[i].amount / run[i - 1].amount;
+      if (Math.abs(run[i].amount - run[i - 1].amount) > run[i - 1].amount * SAME_AMOUNT &&
+          (ratio > MAX_PRICE_RATIO || ratio < 1 / MAX_PRICE_RATIO)) {
+        run = run.slice(i);
+        multiples.splice(0, i);
+        break;
+      }
+    }
+
+    if (run.length < MIN_CHARGES) {
+      // Two charges one year apart: could be yearly, but we cannot tell from two.
+      if (interval === 'yearly' && run.length === 2 && multiples[0] === 1) tooLittle = interval;
+      continue;
+    }
+    // At most one missed charge per three gaps; otherwise it is not steady.
+    if (multiples.filter(m => m === 2).length * 2 > multiples.length) continue;
+
+    // Price levels within the run; the latest step is the one reported.
+    const levels: { start: number; amount: number }[] = [];
+    run.forEach((c, i) => {
+      const level = levels[levels.length - 1];
+      if (!level || Math.abs(c.amount - level.amount) > level.amount * SAME_AMOUNT) {
+        levels.push({ start: i, amount: c.amount });
+      }
+    });
+
+    const last = run[run.length - 1];
+    const result: Detection = {
+      kind: 'recurring',
+      interval,
+      latestAmount: last.amount,
+      lastDate: last.date,
+      count: run.length,
+    };
+    const latest = levels[levels.length - 1];
+    if (levels.length >= 2 && latest.start >= run.length - 2) {
+      result.priceChange = { from: run[latest.start - 1].amount, to: last.amount };
+    }
+    return result;
   }
-  return result;
+  return tooLittle ? { kind: 'insufficient-history', interval: tooLittle } : { kind: 'none' };
 }
 
 export interface SubscriptionContext {

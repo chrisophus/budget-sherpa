@@ -37,6 +37,27 @@ describe('detectRecurring', () => {
     expect(d).toMatchObject({ kind: 'recurring', latestAmount: 1800, priceChange: { from: 1500, to: 1800 } });
   });
 
+  it('detects a payee with two price rises and reports the latest', () => {
+    const d = detectRecurring([
+      c('2025-01-05', 1099), c('2025-02-05', 1099), c('2025-03-05', 1099),
+      c('2025-04-05', 1549), c('2025-05-05', 1549), c('2025-06-05', 1549),
+      c('2025-07-05', 1799),
+    ]);
+    expect(d).toMatchObject({ kind: 'recurring', interval: 'monthly', latestAmount: 1799, priceChange: { from: 1549, to: 1799 } });
+  });
+
+  it('judges only the latest steady run after a pause', () => {
+    const early = ['2024-01-10', '2024-02-09', '2024-03-10', '2024-04-09', '2024-05-09', '2024-06-08'];
+    const late = ['2024-10-06', '2024-11-05', '2024-12-05', '2025-01-04', '2025-02-03', '2025-03-05', '2025-04-04', '2025-05-04'];
+    const d = detectRecurring([...early, ...late].map(x => c(x)));
+    expect(d).toMatchObject({ kind: 'recurring', interval: 'monthly', count: 8 });
+  });
+
+  it('ignores one unrelated earlier charge', () => {
+    const d = detectRecurring([c('2024-03-17'), c('2025-01-05'), c('2025-02-04'), c('2025-03-06'), c('2025-04-05')]);
+    expect(d).toMatchObject({ kind: 'recurring', interval: 'monthly', count: 4 });
+  });
+
   it('does not report a price change that settled long ago', () => {
     const d = detectRecurring([
       c('2026-05-05', 1500), c('2026-06-05', 1800), c('2026-07-05', 1800),
