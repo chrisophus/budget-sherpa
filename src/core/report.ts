@@ -38,13 +38,16 @@ export interface TagReport {
   rows: MonthRow[];                    // oldest month first
   totals: MonthRow;                    // month = 'Total'
   untaggedPayees: UntaggedPayee[];
+  /** Cents of positive, uncategorized transactions (likely deposits); kept out of spending. */
+  uncategorizedInflows: number;
 }
 
 const KNOWN_TAGS = ['fixed', 'discretionary', 'subscription'];
 
 export function extractTag(notes: string | null | undefined): string | undefined {
-  const m = notes?.match(/(?:^|\s)#([\w-]+)/);
-  return m ? m[1].toLowerCase() : undefined;
+  if (!notes) return undefined;
+  const found = [...notes.matchAll(/(?:^|\s)#([a-z][\w-]*)/gi)].map(m => m[1].toLowerCase());
+  return found.find(t => KNOWN_TAGS.includes(t)) ?? found[0];
 }
 
 function monthKeys(now: Date, count: number): string[] {
@@ -58,7 +61,7 @@ function monthKeys(now: Date, count: number): string[] {
 
 /**
  * Adds up spending per month and tag. Transfers and income are ignored;
- * refunds (positive amounts outside income categories) reduce spending.
+ * refunds (positive amounts in non-income categories) reduce spending.
  */
 export function buildTagReport(txs: ReportTransaction[], ctx: ReportContext): TagReport {
   const keys = monthKeys(ctx.now, ctx.months);
@@ -67,12 +70,18 @@ export function buildTagReport(txs: ReportTransaction[], ctx: ReportContext): Ta
   );
   const payeeTotals = new Map<string, number>();
   const seenTags = new Set<string>();
+  let uncategorizedInflows = 0;
 
   for (const tx of txs) {
     const row = rowsByMonth.get(tx.date.slice(0, 7));
     if (!row) continue;
     if (tx.transfer_id || (tx.payee && ctx.transferPayeeIds.has(tx.payee))) continue;
     if (tx.category && ctx.incomeCategoryIds.has(tx.category)) continue;
+
+    if (tx.amount > 0 && !tx.category) {
+      uncategorizedInflows += tx.amount;
+      continue;
+    }
 
     const spent = -tx.amount;
     const tag = extractTag(tx.notes);
@@ -105,7 +114,7 @@ export function buildTagReport(txs: ReportTransaction[], ctx: ReportContext): Ta
     .sort((a, b) => b.total - a.total || a.payee.localeCompare(b.payee))
     .slice(0, ctx.topUntagged ?? 10);
 
-  return { tags, rows, totals, untaggedPayees };
+  return { tags, rows, totals, untaggedPayees, uncategorizedInflows };
 }
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
@@ -126,6 +135,9 @@ export function formatTagReport(report: TagReport): string {
   if (report.untaggedPayees.length > 0) {
     out.push('', 'Largest untagged payees:');
     for (const p of report.untaggedPayees) out.push(`  ${dollars(p.total).padStart(10)}  ${p.payee}`);
+  }
+  if (report.uncategorizedInflows > 0) {
+    out.push('', `Uncategorized deposits excluded from spending: ${dollars(report.uncategorizedInflows)}`);
   }
   return out.join('\n');
 }

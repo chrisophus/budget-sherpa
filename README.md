@@ -113,7 +113,7 @@ npm run dev -- --dir /path/to/qfx/files --dry-run
 npm run dev -- report --months 6
 ```
 
-Reads transactions from every on-budget account and prints one row per month (the last `--months`, default 6, ending with the current month) with the amount spent per tag (`#fixed`, `#discretionary`, `#subscription`, any custom tag) plus an `untagged` column, then lists the untagged payees with the largest totals so you can vet them. The tag is the first `#word` in a transaction's notes. Transfers (transfer payees) and income (income-category transactions) are excluded; refunds reduce spending. The command is read-only — it never writes to Actual, with or without `--dry-run`. It needs the Actual connection variables and, for now, an LLM key in `.env` like the main command.
+Reads transactions from every on-budget account and prints one row per month (the last `--months`, default 6, ending with the current month) with the amount spent per tag (`#fixed`, `#discretionary`, `#subscription`, any custom tag) plus an `untagged` column, then lists the untagged payees with the largest totals so you can vet them. The tag is the first of `#fixed`, `#discretionary`, `#subscription` found in a transaction's notes, otherwise the first `#word` starting with a letter (so `#4521` is not a tag). Transfers (transfer payees) and income (income-category transactions) are excluded; refunds (positive amounts in a non-income category) reduce spending. Positive transactions with no category (likely deposits) are left out and shown as a separate "uncategorized deposits" total. The command is read-only — it never writes to Actual, with or without `--dry-run`. It needs the Actual connection variables and, for now, an LLM key in `.env` like the main command.
 
 Budget Sherpa will:
 

@@ -28,6 +28,12 @@ describe('extractTag', () => {
     expect(extractTag('no tag here')).toBeUndefined();
     expect(extractTag(null)).toBeUndefined();
   });
+
+  it('ignores numeric hashes and prefers known tags', () => {
+    expect(extractTag('Invoice #4521')).toBeUndefined();
+    expect(extractTag('#hobby rent #fixed')).toBe('fixed');
+    expect(extractTag('Apt #5 #hobby')).toBe('hobby');
+  });
 });
 
 describe('buildTagReport', () => {
@@ -68,5 +74,20 @@ describe('buildTagReport', () => {
     const out = formatTagReport(report);
     expect(out).toContain('1500.00');
     expect(out).toContain('70.00  Cafe');
+  });
+});
+
+describe('uncategorized deposits', () => {
+  it('keeps them out of spending and reports them separately', () => {
+    const r = buildTagReport(
+      [
+        { date: '2026-12-01', amount: 300000, payee: 'p1', category: null },
+        { date: '2026-12-02', amount: -200000, payee: 'p1', category: 'c1' },
+      ],
+      ctx,
+    );
+    expect(r.rows[2].total).toBe(200000);
+    expect(r.uncategorizedInflows).toBe(300000);
+    expect(formatTagReport(r)).toContain('3000.00');
   });
 });
