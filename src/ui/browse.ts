@@ -4,7 +4,7 @@ import type { Rule, RawTransaction, VettedRule, LLMAdapter, Suggestion, Category
 import type { VettedRuleStore } from '../rules/vetted.js';
 import { flatCategoryNames } from '../rules/engine.js';
 import { promptTag } from './tag-prompt.js';
-import type { DecisionAssist } from '../decision/assist.js';
+import type { AutoDecision, DecisionAssist } from '../decision/assist.js';
 import { TAG_QUESTIONS, chooseTag } from '../decision/logic.js';
 import { median } from '../core/oneoff-candidates.js';
 import {
@@ -203,7 +203,13 @@ export function describePayeeForDecision(row: PayeeRow, byRawPayee: Map<string, 
 
 // Asks the decision model about each row's tag. Confident answers (when a cutoff is set) are
 // applied and logged; otherwise the best guess is only offered first in the prompt.
-async function guessTags(rows: PayeeRow[], byRawPayee: Map<string, RawTransaction[]>, assist: DecisionAssist): Promise<void> {
+// Returns each auto-tagged row's log entry, so the entry's subject can follow a later rename.
+async function guessTags(
+  rows: PayeeRow[],
+  byRawPayee: Map<string, RawTransaction[]>,
+  assist: DecisionAssist,
+  entries: Map<PayeeRow, AutoDecision>,
+): Promise<void> {
   if (rows.length === 0) return;
   process.stdout.write(chalk.dim(`Asking the decision model about ${rows.length} tag(s)…\n`));
   await withConcurrency(rows, LLM_CONCURRENCY, async row => {
@@ -215,7 +221,7 @@ async function guessTags(rows: PayeeRow[], byRawPayee: Map<string, RawTransactio
       row.tag = auto.tag;
       row.tagDecided = true;
       row.tagAuto = true;
-      assist.log.add({ kind: 'tag', subject: row.cleanPayee, value: auto.tag, probability: auto.probability });
+      entries.set(row, assist.log.add({ kind: 'tag', subject: row.cleanPayee, value: auto.tag, probability: auto.probability }));
     }
   });
 }
@@ -294,7 +300,8 @@ export async function browseAndVet(
 
   // ── Phase 2.4: tag guesses from the decision model (optional) ───────────────
 
-  if (assist) await guessTags(rows.filter(r => !r.wasVetted && !r.tagDecided), byRawPayee, assist);
+  const autoEntries = new Map<PayeeRow, AutoDecision>();
+  if (assist) await guessTags(rows.filter(r => !r.wasVetted && !r.tagDecided), byRawPayee, assist, autoEntries);
 
   // ── Phase 2.5: AI grouping review (opt-in) ───────────────────────────────────
 
@@ -418,13 +425,19 @@ export async function browseAndVet(
     row.tagDecided = true;
     if (row.tagAuto) {
       row.tagAuto = false;
-      assist?.log.remove('tag', row.cleanPayee); // the person has now decided it
+      const entry = autoEntries.get(row);
+      if (entry) assist?.log.discard(entry); // the person has now decided it
     }
 
     console.log(chalk.green(`✓ "${row.cleanPayee}" — ${row.category ?? 'no category'}${row.tag ? ` #${row.tag}` : ''}`));
   }
 
   // ── Phase 4: save decisions to vetted store ──────────────────────────────────
+
+  // The tag is saved under the final clean name (after AI merges or "Edit name"), so the log must match.
+  for (const [row, entry] of autoEntries) {
+    if (row.tagAuto) entry.subject = row.cleanPayee;
+  }
 
   const payeeMap = saveDecisions(rows, vetted, knownPayeeNames);
 

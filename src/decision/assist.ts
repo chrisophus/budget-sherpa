@@ -15,7 +15,9 @@ export interface AutoDecision {
 /** Decisions taken without a prompt, listed at the end of the session so they can be reversed. */
 export class AutoDecisionLog {
   private items: AutoDecision[] = [];
-  add(d: AutoDecision): void { this.items.push(d); }
+  /** Stores and returns the entry, so a caller can keep its subject current if the name changes. */
+  add(d: AutoDecision): AutoDecision { this.items.push(d); return d; }
+  discard(d: AutoDecision): void { this.items = this.items.filter(x => x !== d); }
   remove(kind: AutoDecision['kind'], subject: string): void {
     this.items = this.items.filter(d => !(d.kind === kind && d.subject === subject));
   }

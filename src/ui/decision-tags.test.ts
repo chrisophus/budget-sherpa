@@ -64,6 +64,18 @@ describe('browseAndVet with a decision model', () => {
     ]);
   });
 
+  it('clears the log entry when the person renames the payee and decides the tag', async () => {
+    vi.mocked(select)
+      .mockResolvedValueOnce('0' as never).mockResolvedValueOnce('edit-name' as never)
+      .mockResolvedValueOnce('accept' as never).mockResolvedValueOnce('accept' as never)
+      .mockResolvedValueOnce('fixed' as never).mockResolvedValueOnce('__done__' as never);
+    vi.mocked(await import('@inquirer/prompts')).input.mockResolvedValueOnce('Netflix Intl' as never);
+    const assist = new DecisionAssist({ decide: async () => subscription }, 0.9);
+    await run(assist);
+    expect(vetted.getTag('Netflix Intl')).toBe('fixed');
+    expect(assist.log.list('tag')).toEqual([]);
+  });
+
   it('only suggests the tag (offered first) when no cutoff is set', async () => {
     vi.mocked(select)
       .mockResolvedValueOnce('0' as never).mockResolvedValueOnce('accept' as never)
