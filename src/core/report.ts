@@ -141,3 +141,114 @@ export function formatTagReport(report: TagReport): string {
   }
   return out.join('\n');
 }
+
+export interface MonthStat {
+  average: number;                     // cents per month
+  lowest: { month: string; amount: number };
+  highest: { month: string; amount: number };
+}
+
+export interface OneOff {
+  date: string;
+  payee: string;
+  amount: number;                      // cents spent
+}
+
+export interface BudgetSummary {
+  /** Full months averaged, oldest first; starts at the first month with any spending. */
+  months: string[];
+  base: MonthStat | null;              // #fixed + #subscription
+  discretionary: MonthStat | null;
+  untagged: MonthStat | null;
+  oneOffs: OneOff[];                   // oldest first
+  oneOffTotal: number;
+}
+
+function hasOneOffTag(notes: string | null | undefined): boolean {
+  return !!notes && /(?:^|\s)#oneoff\b/i.test(notes);
+}
+
+function stat(values: Map<string, number>, months: string[]): MonthStat | null {
+  if (months.length === 0) return null;
+  const entries = months.map(m => ({ month: m, amount: values.get(m) ?? 0 }));
+  const lowest = entries.reduce((a, b) => (b.amount < a.amount ? b : a));
+  const highest = entries.reduce((a, b) => (b.amount > a.amount ? b : a));
+  const sum = entries.reduce((s, e) => s + e.amount, 0);
+  return { average: Math.round(sum / entries.length), lowest, highest };
+}
+
+/**
+ * Base budget, discretionary and untagged monthly averages over the last
+ * `ctx.months` full calendar months (the month of `ctx.now` is left out).
+ * `#oneoff` transactions are listed apart and counted in no average, whatever
+ * their other tag. If data starts later than the window, only months from the
+ * first month with spending are averaged. A month with nothing in a tag counts as 0.
+ */
+export function buildBudgetSummary(txs: ReportTransaction[], ctx: ReportContext): BudgetSummary {
+  const window = monthKeys(ctx.now, ctx.months + 1).slice(0, -1);
+  const inWindow = new Set(window);
+  const base = new Map<string, number>();
+  const disc = new Map<string, number>();
+  const untagged = new Map<string, number>();
+  const oneOffs: OneOff[] = [];
+  const withData = new Set<string>();
+  const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+
+  for (const tx of txs) {
+    const month = tx.date.slice(0, 7);
+    if (!inWindow.has(month)) continue;
+    if (tx.payee && ctx.transferPayeeIds.has(tx.payee)) continue;
+    if (tx.category && ctx.incomeCategoryIds.has(tx.category)) continue;
+    if (tx.amount > 0 && !tx.category) continue;
+
+    const spent = -tx.amount;
+    withData.add(month);
+    if (hasOneOffTag(tx.notes)) {
+      oneOffs.push({
+        date: tx.date,
+        payee: (tx.payee && ctx.payeeById.get(tx.payee)) || '(no payee)',
+        amount: spent,
+      });
+      continue;
+    }
+    const tag = extractTag(tx.notes);
+    if (tag === 'fixed' || tag === 'subscription') add(base, month, spent);
+    else if (tag === 'discretionary') add(disc, month, spent);
+    else if (!tag) add(untagged, month, spent);
+  }
+
+  const first = window.findIndex(m => withData.has(m));
+  const months = first < 0 ? [] : window.slice(first);
+  oneOffs.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    months,
+    base: stat(base, months),
+    discretionary: stat(disc, months),
+    untagged: stat(untagged, months),
+    oneOffs,
+    oneOffTotal: oneOffs.reduce((s, o) => s + o.amount, 0),
+  };
+}
+
+export function formatBudgetSummary(summary: BudgetSummary, requestedMonths: number): string {
+  if (summary.months.length === 0) return 'No spending in the last full months.';
+  const n = summary.months.length;
+  const span = `${summary.months[0]} to ${summary.months[n - 1]}`;
+  const note = n < requestedMonths ? ` (only ${n} of ${requestedMonths} requested)` : '';
+  const out = [`Monthly averages over ${n} full month(s), ${span}${note}:`];
+  const row = (label: string, s: MonthStat | null) => {
+    if (!s) return;
+    out.push(
+      `  ${label.padEnd(15)} ${dollars(s.average).padStart(10)}` +
+      `   low ${dollars(s.lowest.amount)} (${s.lowest.month})` +
+      `   high ${dollars(s.highest.amount)} (${s.highest.month})`,
+    );
+  };
+  row('Base budget', summary.base);
+  row('Discretionary', summary.discretionary);
+  row('Untagged', summary.untagged);
+  out.push('  (#oneoff transactions are in none of these; base = #fixed + #subscription)');
+  out.push('', `One-offs: ${dollars(summary.oneOffTotal)} total`);
+  for (const o of summary.oneOffs) out.push(`  ${o.date}  ${dollars(o.amount).padStart(10)}  ${o.payee}`);
+  return out.join('\n');
+}
