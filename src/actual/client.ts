@@ -44,7 +44,7 @@ export class ActualClient {
     return (await api.getRules()) as unknown as Rule[];
   }
 
-  async getPayees(): Promise<Array<{ id: string; name: string }>> {
+  async getPayees(): Promise<Array<{ id: string; name: string; transfer_acct?: string }>> {
     return api.getPayees();
   }
 
@@ -64,7 +64,7 @@ export class ActualClient {
     return api.getBudgets() as any;
   }
 
-  async getAccounts(): Promise<Array<{ id: string; name: string }>> {
+  async getAccounts(): Promise<Array<{ id: string; name: string; offbudget?: boolean; closed?: boolean }>> {
     return api.getAccounts() as any;
   }
 
