@@ -59,3 +59,30 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(argv('report', '--months', '0'))).toThrow(/--months/);
   });
 });
+
+describe('parseCliArgs one-off flags', () => {
+  it('parses --oneoff with filters', () => {
+    const a = parseCliArgs(argv('--oneoff', '--payee', 'ikea', '--month=2026-03', '--min-amount', '250'));
+    expect(a.oneoff).toBe(true);
+    expect(a.payee).toBe('ikea');
+    expect(a.month).toBe('2026-03');
+    expect(a.minAmount).toBe(250);
+  });
+  it('defaults to off with no filters', () => {
+    const a = parseCliArgs(argv());
+    expect(a.oneoff).toBe(false);
+    expect(a.minAmount).toBeUndefined();
+  });
+  it('rejects value-less filters', () => {
+    expect(() => parseCliArgs(argv('--oneoff', '--min-amount'))).toThrow(/--min-amount/);
+    expect(() => parseCliArgs(argv('--payee', '--oneoff'))).toThrow(/--payee/);
+    expect(() => parseCliArgs(argv('--month'))).toThrow(/--month/);
+  });
+  it('rejects a non-numeric --min-amount', () => {
+    expect(() => parseCliArgs(argv('--min-amount', 'abc'))).toThrow(/number/);
+  });
+  it('rejects a malformed --month', () => {
+    expect(() => parseCliArgs(argv('--month', '2026-0'))).toThrow(/YYYY-MM/);
+    expect(() => parseCliArgs(argv('--month', '2026-13'))).toThrow(/YYYY-MM/);
+  });
+});
