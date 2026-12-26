@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 data/
+data-set-aside/
 vetted-rules.json
 *.QFX
 *.qfx

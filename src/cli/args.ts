@@ -14,6 +14,7 @@ export interface CliArgs {
   month?: string;
   minAmount?: number;
   report: boolean;
+  tagPayees: boolean;
   months: number;
   /** True when --months was passed explicitly. */
   monthsGiven: boolean;
@@ -98,6 +99,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     month,
     minAmount,
     report:        positionals[0] === 'report',
+    tagPayees:     positionals[0] === 'tag-payees',
     months,
     monthsGiven:   argv.slice(2).some(a => a === '--months' || a.startsWith('--months=')),
     subscriptions: values.subscriptions as boolean,

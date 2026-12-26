@@ -1,5 +1,6 @@
 import * as api from '@actual-app/api';
-import { mkdirSync, rmSync, readdirSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'fs';
+import { join } from 'path';
 import type { Rule } from '../types.js';
 
 // Suppress verbose background-sync noise from @actual-app/api.
@@ -16,6 +17,27 @@ console.log = (...args: any[]) => {
   _log(...args);
 };
 
+/** Moves the cached copy of one budget out of the data folder. Undefined when there is none. */
+function setCacheAside(dataDir: string, budgetId: string): { from: string; to: string } | undefined {
+  for (const name of readdirSync(dataDir)) {
+    const from = join(dataDir, name);
+    let groupId: unknown;
+    try {
+      groupId = JSON.parse(readFileSync(join(from, 'metadata.json'), 'utf-8')).groupId;
+    } catch {
+      continue; // not a budget folder
+    }
+    if (groupId !== budgetId) continue;
+    // Beside the data folder, not in it: Actual would find the old copy there again.
+    const asideDir = `${dataDir.replace(/\/+$/, '')}-set-aside`;
+    mkdirSync(asideDir, { recursive: true });
+    const to = join(asideDir, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    renameSync(from, to);
+    return { from, to };
+  }
+  return undefined;
+}
+
 export class ActualClient {
   private initialized = false;
 
@@ -25,17 +47,24 @@ export class ActualClient {
     try {
       await api.downloadBudget(budgetId);
     } catch (err: any) {
-      // If download fails and there's a local cache, it may be stale (e.g. budget was
-      // reset on the server). Clear it and retry once — the cache is just a mirror so
-      // clearing it is always safe. Re-throw if the retry also fails.
-      const hasCache = readdirSync(dataDir).length > 0;
-      if (!hasCache) throw err;
-      console.error('Budget download failed with local cache present — clearing cache and retrying...');
-      await api.shutdown();
-      rmSync(dataDir, { recursive: true, force: true });
-      mkdirSync(dataDir, { recursive: true });
-      await api.init({ serverURL: serverUrl, password, dataDir });
-      await api.downloadBudget(budgetId);
+      // The cached copy of this budget may be stale (e.g. the budget was reset on the
+      // server), so retry once without it. Nothing is deleted: the copy is moved aside,
+      // because it can be the only one left. Other budgets in the folder are not touched.
+      const aside = setCacheAside(dataDir, budgetId);
+      if (!aside) throw err;
+      console.error(`Budget download failed. Retrying without the cached copy, which is now in ${aside.to}`);
+      try {
+        await api.shutdown();
+        await api.init({ serverURL: serverUrl, password, dataDir });
+        await api.downloadBudget(budgetId);
+      } catch (retryErr) {
+        // The cache was not the problem, so put it back.
+        if (!existsSync(aside.from)) {
+          renameSync(aside.to, aside.from);
+          console.error('The retry failed too. The cached copy is back in place.');
+        }
+        throw retryErr;
+      }
     }
     this.initialized = true;
   }
