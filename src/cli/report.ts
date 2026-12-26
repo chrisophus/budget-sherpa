@@ -85,9 +85,8 @@ export async function runReport(
           tagAsSubscription(vetted, chosen);
           console.log(chalk.green(`✓ Recorded #subscription for ${chosen.length} payee(s) in ${subscriptions.vettedRulesPath}`));
           console.log(chalk.yellow(
-            'Note: this only records the tag in the vetted rules file. It reaches Actual (as a notes rule) ' +
-            'when the payee next goes through rule creation; payees already covered by Actual rules may not get it, ' +
-            'and their transactions will not show #subscription in Actual until then.',
+            'Note: this only records the tag in the vetted rules file. To add it to these payees in Actual, ' +
+            'run `npm run dev -- tag-payees`, where they will already be selected.',
           ));
         }
       }

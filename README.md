@@ -144,7 +144,7 @@ One-offs: 1400.00 total
 npm run dev -- report --subscriptions
 ```
 
-Finds subscriptions from the transactions alone (no LLM call): a payee whose charges come at a steady weekly, monthly, quarterly or yearly interval (a few days early or late; one missed charge is tolerated) with similar amounts, over at least three charges. Prints each subscription's payee, interval, latest amount, cost per month and per year, and last charge date, then three lists: recurring payees without `#subscription` (you can select some to tag; this records the tag in the vetted rules store like the normal tag step, and the report itself writes nothing to Actual), payees tagged `#subscription` with no charge for more than 1.5 intervals, and price changes (latest amount vs. the earlier steady amount, at one of the last two charges). Payees tagged `#fixed` (rent, insurance) are never listed or offered. Yearly subscriptions need about 36 months of history to reliably show three charges; without `--months` this view reads 36 months, and if you pass a shorter `--months` the report says yearly ones may not be detected. Tagging records the tag in the vetted rules store only; it reaches Actual when the payee next goes through rule creation, and the command says so. Two charges a year apart are listed as "too little history" rather than guessed.
+Finds subscriptions from the transactions alone (no LLM call): a payee whose charges come at a steady weekly, monthly, quarterly or yearly interval (a few days early or late; one missed charge is tolerated) with similar amounts, over at least three charges. Prints each subscription's payee, interval, latest amount, cost per month and per year, and last charge date, then three lists: recurring payees without `#subscription` (you can select some to tag; this records the tag in the vetted rules store like the normal tag step, and the report itself writes nothing to Actual), payees tagged `#subscription` with no charge for more than 1.5 intervals, and price changes (latest amount vs. the earlier steady amount, at one of the last two charges). Payees tagged `#fixed` (rent, insurance) are never listed or offered. Yearly subscriptions need about 36 months of history to reliably show three charges; without `--months` this view reads 36 months, and if you pass a shorter `--months` the report says yearly ones may not be detected. Tagging records the tag in the vetted rules store only; `tag-payees` (below) then adds it in Actual. Two charges a year apart are listed as "too little history" rather than guessed.
 
 Budget Sherpa will:
 
@@ -154,6 +154,19 @@ Budget Sherpa will:
 4. At session end: review rules → create in Actual Budget → import → link transfers
 
 On subsequent runs, previously approved payees are skipped automatically.
+
+## Tagging payees already in Actual
+
+```bash
+npm run dev -- tag-payees --dry-run   # choose tags and see the result, change nothing
+npm run dev -- tag-payees
+```
+
+For transactions that did not come through a QFX import, such as Actual's own bank sync. It needs no QFX files and no LLM key.
+
+It lists the payees that `report` counts as untagged, largest spending first, and asks for each tag in turn (`#fixed`, `#subscription`, `#discretionary`, then any of your own) which payees it fits. Tags recorded in the vetted rules file, for example by `report --subscriptions`, are already selected. Then it shows the full list and asks before changing anything.
+
+Each chosen payee gets a rule in Actual that adds the tag to new transactions, and its untagged transactions from the last `--months` (default 6) get the tag at the end of their notes. Transactions that already have a tag, `#oneoff` included, are left alone. A payee that already has a tag rule keeps that tag, and only its untagged transactions are updated. If a run stops part way, run it again to finish.
 
 ## Marking one-off transactions (`#oneoff`)
 
@@ -226,8 +239,9 @@ src/
   actual/
     client.ts           — Actual Budget API wrapper
   cli/
-    args.ts             — CLI argument parsing (report, --subscriptions, --dir, --skip-transfers, --dry-run, --months, --oneoff)
+    args.ts             — CLI argument parsing (report, tag-payees, --subscriptions, --dir, --skip-transfers, --dry-run, --months, --oneoff)
   core/
+    payee-tags.ts       — pure search for payees with untagged spending, for `tag-payees`
     report.ts           — pure monthly-spend-per-tag and base/discretionary summary for `report`
     subscriptions.ts    — pure recurring-charge detector and lists for `report --subscriptions`
     oneoff-candidates.ts — pure selection of likely one-off transactions
@@ -235,6 +249,7 @@ src/
     constants.ts        — shared UI constants (TAG_CHOICES)
     browse.ts           — interactive payee table + AI review pass (batch LLM suggestions)
     session.ts          — end-of-session flow (rules, import, transfers)
+    tag-payees.ts       — tag-payees flow: tag payees already in Actual
     oneoff.ts           — --oneoff flow: toggle #oneoff on single transactions
     oneoff-review.ts    — --find-oneoffs flow: confirm likely one-offs
     transfers.ts        — post-import transfer detection and linking

@@ -15,7 +15,8 @@ import { parseCliArgs } from './cli/args.js';
 import { input, select, confirm } from '@inquirer/prompts';
 import { runOneOff } from './ui/oneoff.js';
 import { runOneOffReview } from './ui/oneoff-review.js';
-import { runReportCommand } from './cli/report.js';
+import { runTagPayees } from './ui/tag-payees.js';
+import { runReportCommand, loadActualSettings } from './cli/report.js';
 import { decisionAssistFromEnv } from './decision/assist.js';
 import { reviewAutoTags } from './ui/auto-review.js';
 import { YEARLY_HISTORY_MONTHS } from './core/subscriptions.js';
@@ -118,11 +119,35 @@ async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<voi
   }
 }
 
+// --- Tagging payees already in Actual (no QFX files, no LLM) ---
+
+async function runTagPayeesMode(args: ReturnType<typeof parseCliArgs>): Promise<void> {
+  const settings = loadActualSettings();
+  if (settings.actualCaCert) process.env.NODE_EXTRA_CA_CERTS = settings.actualCaCert;
+
+  console.log(chalk.bold('\n🏔  Budget Sherpa — tag payees already in Actual\n'));
+  if (args.dryRun) console.log(chalk.bold.yellow('[DRY RUN — no changes will be made to Actual Budget]\n'));
+
+  const actual = new ActualClient();
+  await actual.init(settings.actualServerUrl, settings.actualPassword, settings.actualBudgetId);
+  try {
+    const vetted = new VettedRuleStore(process.env.VETTED_RULES_PATH ?? './vetted-rules.json');
+    await runTagPayees(actual, vetted, args.months, args.dryRun);
+  } catch (err: any) {
+    if (err?.name === 'ExitPromptError') console.log(chalk.yellow('\n\nCancelled. Nothing was changed.'));
+    else throw err;
+  } finally {
+    await actual.shutdown();
+  }
+}
+
 // --- Main ---
 
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv);
   if (args.oneoff || args.findOneoffs) return runOneOffMode(args);
+
+  if (args.tagPayees) return runTagPayeesMode(args);
 
   if (args.report) {
     const subscriptions = args.subscriptions;

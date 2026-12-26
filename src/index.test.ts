@@ -15,6 +15,7 @@ vi.mock('./actual/client.js', () => ({
     getAccounts = async () => [{ id: 'a1', name: 'Checking', offbudget: false }];
     getPayees = async () => [{ id: 'p1', name: 'Cafe' }];
     getCategoryGroups = async () => [];
+    getRules = async () => [];
     getTransactions = async () => {
       const d = new Date();
       const date = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`;
@@ -72,6 +73,21 @@ describe('main() — report subcommand', () => {
     await vi.waitFor(() => expect(fake.shutdown).toHaveBeenCalled());
     const out = log.mock.calls.map(c => String(c[0])).join('\n');
     expect(out).toContain('Subscriptions (last 36 month(s))');
+    expect(error).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('runs tag-payees with no LLM key', async () => {
+    process.argv = ['node', 'index.js', 'tag-payees', '--dry-run'];
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+
+    await import('./index.js');
+
+    await vi.waitFor(() => expect(fake.shutdown).toHaveBeenCalled());
+    const out = log.mock.calls.map(c => String(c[0])).join('\n');
+    expect(out).toContain('No untagged payees'); // the fake's only transaction is tagged #hobby
     expect(error).not.toHaveBeenCalled();
     expect(exit).not.toHaveBeenCalled();
   });
