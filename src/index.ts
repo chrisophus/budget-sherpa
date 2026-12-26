@@ -99,9 +99,9 @@ async function runOneOffMode(args: ReturnType<typeof parseCliArgs>): Promise<voi
         new VettedRuleStore(process.env.VETTED_RULES_PATH ?? './vetted-rules.json'),
         {
           periodMonths: args.months,
-          ...(args.threshold !== undefined && { singleUseMinCents: Math.round(args.threshold * 100) }),
-          ...(args.multiplier !== undefined && { outlierMultiplier: args.multiplier }),
-          ...(args.minHistory !== undefined && { outlierMinHistory: args.minHistory }),
+          ...(args.threshold !== undefined && { minCents: Math.round(args.threshold * 100) }),
+          ...(args.multiplier !== undefined && { multiplier: args.multiplier }),
+          ...(args.minHistory !== undefined && { minHistory: args.minHistory }),
         },
         args.dryRun,
         new Date(),

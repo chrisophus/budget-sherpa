@@ -13,9 +13,9 @@ function fakeClient() {
     getPayees: vi.fn(async () => [{ id: 'p1', name: 'Furniture Store' }, { id: 'p2', name: 'Boat Shop' }]),
     getCategoryGroups: vi.fn(async () => []),
     getTransactions: vi.fn(async () => [
-      { id: 't1', date: '2026-05-10', amount: -90000, payee: 'p1', notes: '#discretionary' },
-      { id: 't2', date: '2026-05-12', amount: -70000, payee: 'p2', notes: null },
-      { id: 't3', date: '2026-05-13', amount: -80000, payee: 'p3', notes: null },
+      { id: 't1', date: '2026-05-10', amount: -190000, payee: 'p1', notes: '#discretionary' },
+      { id: 't2', date: '2026-05-12', amount: -170000, payee: 'p2', notes: null },
+      { id: 't3', date: '2026-05-13', amount: -180000, payee: 'p3', notes: null },
     ]),
     updateTransaction: vi.fn(async () => {}),
   } satisfies OneOffReviewClient;
@@ -49,7 +49,7 @@ describe('runOneOffReview', () => {
     vi.mocked(select).mockResolvedValue('skip' as never);
     await runOneOffReview(fakeClient(), fakeStore(), {}, false, now);
     const msg = vi.mocked(select).mock.calls[0][0].message;
-    expect(msg).toContain('800.00');
+    expect(msg).toContain('1800.00');
     expect(msg).toContain('only transaction at this payee');
   });
 

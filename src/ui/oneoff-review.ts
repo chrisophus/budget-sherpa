@@ -36,8 +36,8 @@ const dollars = (cents: number) => (cents / 100).toFixed(2);
 
 export function describeCandidate(c: OneOffCandidate, payeeName: string): string {
   const why = c.reason === 'single-use'
-    ? 'only transaction at this payee in the period'
-    : `well above the usual ${dollars(c.usual ?? 0)}`;
+    ? 'only transaction at this payee, and a large one'
+    : `far above the next largest here, ${dollars(c.largestOther ?? 0)}`;
   return `${c.tx.date}  ${payeeName}  ${dollars(c.amount)}  — ${why}`;
 }
 
