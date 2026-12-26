@@ -309,7 +309,7 @@ npm test
 ### Error Handling
 
 - Ctrl+C during interactive prompts throws `ExitPromptError` from `@inquirer/prompts` — always catch and handle gracefully to save progress
-- Actual Budget cache staleness: detect and clear `data/` directory before retry
+- Actual Budget cache staleness: move that budget's cached copy to `data-set-aside/` before retrying; never delete anything in `data/`, which can hold the only copy of an older budget
 - Validate required env vars at startup with clear error messages
 
 ### No Linting Configuration
